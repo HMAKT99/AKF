@@ -22,3 +22,9 @@ demo.webm
 .mcpregistry_github_token
 .mcpregistry_registry_token
 *.mcpregistry_*
+
+# OS system files (plugin directory scanner rejects these)
+.DS_Store
+Thumbs.db
+desktop.ini
+__MACOSX/
