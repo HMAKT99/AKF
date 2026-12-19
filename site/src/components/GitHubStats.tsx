@@ -8,7 +8,7 @@ interface Stats {
   forks: number;
   issues: number;
   npmDownloads: number;
-  watchers: number;
+  pypiDownloads: number | null;
   contributors: number;
 }
 
@@ -36,12 +36,13 @@ export default function GitHubStats() {
 
     async function fetchStats() {
       try {
-        const [ghRes, npmRes, contribRes] = await Promise.allSettled([
+        const [ghRes, npmRes, contribRes, pypiRes] = await Promise.allSettled([
           fetch(`https://api.github.com/repos/${GITHUB_REPO}`),
           fetch(`https://api.npmjs.org/downloads/point/last-month/${NPM_PACKAGE}`),
           fetch(`https://api.github.com/repos/${GITHUB_REPO}/contributors?per_page=1&anon=true`, {
             headers: { Accept: 'application/json' },
           }),
+          fetch('/api/pypi-downloads'),
         ]);
 
         if (cancelled) return;
@@ -53,6 +54,11 @@ export default function GitHubStats() {
         const npm =
           npmRes.status === 'fulfilled' && npmRes.value.ok
             ? await npmRes.value.json()
+            : null;
+
+        const pypi =
+          pypiRes.status === 'fulfilled' && pypiRes.value.ok
+            ? await pypiRes.value.json()
             : null;
 
         // Get contributor count from Link header
@@ -73,7 +79,7 @@ export default function GitHubStats() {
           forks: gh?.forks_count ?? 0,
           issues: gh?.open_issues_count ?? 0,
           npmDownloads: npm?.downloads ?? 0,
-          watchers: gh?.subscribers_count ?? 0,
+          pypiDownloads: typeof pypi?.lastMonth === 'number' ? pypi.lastMonth : null,
           contributors: contributorCount,
         });
       } catch {
@@ -100,8 +106,6 @@ export default function GitHubStats() {
       </div>
     );
   }
-
-  const totalDownloads = stats.npmDownloads;
 
   return (
     <div className="flex justify-center py-6">
@@ -130,18 +134,17 @@ export default function GitHubStats() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
           }
-          value={formatNumber(totalDownloads)}
-          label="npm Downloads/mo"
+          value={stats.pypiDownloads === null ? '—' : formatNumber(stats.pypiDownloads)}
+          label="PyPI Downloads/mo"
         />
         <StatItem
           icon={
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
           }
-          value={formatNumber(stats.watchers)}
-          label="Watchers"
+          value={formatNumber(stats.npmDownloads)}
+          label="npm Downloads/mo"
         />
         <StatItem
           icon={

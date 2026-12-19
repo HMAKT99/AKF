@@ -6,7 +6,7 @@ interface Stats {
   mentions: number;
 }
 
-const FALLBACK: Stats = { karma: 58, posts: 4, mentions: 7 };
+const FALLBACK: Stats = { karma: 146, posts: 4, mentions: 19 };  // last checked 2026-12-19
 const POLL_INTERVAL = 60_000;
 
 export default function MoltbookStats() {
