@@ -124,7 +124,7 @@ export default function Hero() {
         </h1>
 
         <p className="mt-6 text-lg sm:text-xl text-text-secondary max-w-2xl mx-auto">
-          <span className="text-text-primary font-semibold">A stamp costs ~15 tokens. Re-verifying costs 15,000.</span>
+          <span className="text-text-primary font-semibold">One akf check line (~20 tokens, ~0.1 s) tells the next agent whether to re-verify.</span>
           <br />
           Trust metadata that travels with every AI-generated file — so the next agent (or human) knows what it can build on.
         </p>

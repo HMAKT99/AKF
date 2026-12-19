@@ -19,7 +19,7 @@ _akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"19
 <h1 align="center">AKF — The AI Native File Format</h1>
 
 <p align="center">
-  <strong>A stamp costs ~15 tokens. Re-verifying costs 15,000.</strong><br/>
+  <strong>One <code>akf check</code> line (~20 tokens, ~0.1&nbsp;s) tells the next agent whether to re-verify.</strong><br/>
   Think EXIF for AI — trust metadata that travels with every AI-generated file,<br/>
   so the next agent (or human) knows what it can build on.
 </p>
@@ -312,7 +312,7 @@ hermes skills tap add HMAKT99/AKF   # Hermes Agent
 
 ## Format at a Glance
 
-**Compact** (~15 tokens — optimized for AI):
+**Compact** (~35 tokens for this one-claim file):
 ```json
 {"v":"1.0","claims":[{"c":"Revenue was $4.2B","t":0.98,"src":"SEC 10-Q"}]}
 ```
@@ -554,7 +554,7 @@ See [LLM-PROMPT.md](spec/LLM-PROMPT.md) for a full system prompt.
 | Trust scores | ✅ | ❌ | ❌ | ❌ |
 | Source provenance chain | ✅ | ✅ | ❌ | ⚠️ |
 | Compliance auditing | ✅ | ❌ | ❌ | ❌ |
-| ~15 tokens (LLM-friendly) | ✅ | ❌ | N/A | N/A |
+| Plain JSON an LLM can read and write | ✅ | ❌ | N/A | N/A |
 | 20+ file formats | ✅ | ⚠️ (media) | ⚠️ (text) | ❌ |
 | Free & open source | ✅ | ⚠️ | Varies | ✅ |
 

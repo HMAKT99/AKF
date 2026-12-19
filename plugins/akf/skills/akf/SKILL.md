@@ -31,7 +31,7 @@ akf:
 
 # AKF — Agent Knowledge Format
 
-Leave trust metadata on everything you produce, and check it on everything you consume. Stamps are notes agents leave for the next agent (including future you): what was done, what was verified, how much to trust it now. A stamp costs ~15 tokens; re-verifying costs 15,000.
+Leave trust metadata on everything you produce, and check it on everything you consume. Stamps are notes agents leave for the next agent (including future you): what was done, what was verified, how much to trust it now. One `akf check` line (~20 tokens, ~0.1 s) tells you whether to re-verify.
 
 This plugin auto-stamps files you write via a PostToolUse hook. Your job is the read path and the evidence.
 

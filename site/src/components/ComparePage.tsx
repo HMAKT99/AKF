@@ -75,7 +75,7 @@ akf:
           {/* The 7 questions */}
           <div className="mt-20">
             <h2 className="text-xl font-bold text-text-primary">7 questions Markdown can't answer</h2>
-            <p className="mt-1 text-sm text-text-secondary mb-8">AKF answers all of them in ~15 tokens of JSON.</p>
+            <p className="mt-1 text-sm text-text-secondary mb-8">AKF answers all of them in a few dozen tokens of JSON.</p>
 
             <div className="rounded-xl border border-border-subtle overflow-hidden">
               <table className="w-full text-left">
@@ -106,7 +106,7 @@ akf:
               {[
                 { emoji: '', title: 'Lives inside .md', desc: 'YAML frontmatter. Your renderer ignores it. Your trust engine reads it.' },
                 { emoji: '', title: 'Per-claim precision', desc: 'One claim is 98% sure from an SEC filing. Another is 63% AI inference. AKF knows.' },
-                { emoji: '', title: '15 tokens', desc: 'The overhead of a tweet. The value of an audit trail.' },
+                { emoji: '', title: '~35 tokens', desc: 'The overhead of a tweet. The value of an audit trail.' },
               ].map((item) => (
                 <div key={item.title} className="rounded-xl border border-border-subtle bg-surface-raised p-5">
                   <h3 className="text-sm font-semibold text-text-primary">{item.title}</h3>

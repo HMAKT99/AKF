@@ -219,13 +219,17 @@ class TestWrap:
 
 
 class TestErrors:
-    def test_embed_non_object_raises(self, handler: JSONHandler, tmp_path) -> None:
+    def test_embed_non_object_falls_back_to_sidecar(self, handler: JSONHandler, tmp_path) -> None:
         filepath = str(tmp_path / "array.json")
         with open(filepath, "w") as f:
             json.dump([1, 2, 3], f)
 
-        with pytest.raises(TypeError, match="non-object"):
-            handler.embed(filepath, {"akf": "1.0", "claims": []})
+        handler.embed(filepath, {"v": "1.0", "claims": []})
+
+        # User data is untouched; metadata lives in the companion sidecar.
+        with open(filepath) as f:
+            assert json.load(f) == [1, 2, 3]
+        assert (tmp_path / "array.json.akf.json").exists()
 
 
 # --------------------------------------------------------------------------

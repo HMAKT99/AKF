@@ -19,7 +19,7 @@ akf init          # wire stamping into git + your agents
 akf check <file>  # OK / LOW / STALE / UNSTAMPED — before you build on a file
 ```
 
-A stamp costs ~15 tokens; re-verifying costs 15,000. Agents stamp what they verify — the next agent (or you, in VS Code) checks the stamp instead of redoing the work.
+One `akf check` line (~20 tokens, ~0.1 s) tells the next agent whether to re-verify. Agents stamp what they verify — the next agent (or you, in VS Code) checks the stamp instead of redoing the work.
 
 ## Links
 

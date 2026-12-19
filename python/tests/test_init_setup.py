@@ -28,18 +28,22 @@ class TestInitDefault:
         assert result.exit_code == 0
         assert (project / ".akf" / "config.json").exists()
         assert (project / ".git" / "hooks" / "post-commit").exists()
-        assert (project / ".claude" / "settings.json").exists()
+        # The evidence-free auto-stamp hook is opt-in only.
+        assert not (project / ".claude").exists()
         assert (project / "AGENTS.md").exists()
         assert "mcp_server_akf" in result.output
+        assert "pip install mcp-server-akf" in result.output
 
     def test_idempotent(self, runner, project):
-        runner.invoke(main, ["init", "--path", str(project)])
+        args = ["init", "--path", str(project), "--only", "config", "--only", "git",
+                "--only", "claude", "--only", "rules"]
+        runner.invoke(main, args)
         first = {
             "settings": (project / ".claude" / "settings.json").read_text(),
             "agents": (project / "AGENTS.md").read_text(),
             "hook": (project / ".git" / "hooks" / "post-commit").read_text(),
         }
-        result = runner.invoke(main, ["init", "--path", str(project)])
+        result = runner.invoke(main, args)
         assert result.exit_code == 0
         assert (project / ".claude" / "settings.json").read_text() == first["settings"]
         assert (project / "AGENTS.md").read_text() == first["agents"]

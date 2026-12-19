@@ -1,6 +1,6 @@
 ---
 name: akf
-description: AKF is the AI native file format, EXIF for AI. Use it before building on any existing file, memory, or downloaded skill to see whether its verification is still valid, and after you create or change a file to leave a ~15-token stamp of what you actually verified. Triggers on "can I trust this file", "is this still valid", "stamp this", provenance, handoff between agents.
+description: AKF is the AI native file format, EXIF for AI. Use it before building on any existing file, memory, or downloaded skill to see whether its verification is still valid, and after you create or change a file to leave a stamp of what you actually verified. Triggers on "can I trust this file", "is this still valid", "stamp this", provenance, handoff between agents.
 license: MIT
 metadata:
   version: "1.6.2"
@@ -36,7 +36,7 @@ akf:
 
 # AKF: the AI native file format
 
-AKF embeds trust scores, provenance, and evidence into 20+ file formats as ~15 tokens of metadata. A stamp is a note one agent leaves for the next: what was done, what was verified, how much to trust it now. Reading a stamp costs ~15 tokens. Re-verifying the work costs thousands.
+AKF embeds trust scores, provenance, and evidence into 20+ file formats. A stamp is a note one agent leaves for the next: what was done, what was verified, how much to trust it now. Checking a stamp costs one ~20-token `akf check` line (~0.1 s); re-verifying the work from scratch costs far more.
 
 ## When to use
 

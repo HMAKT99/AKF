@@ -11,6 +11,7 @@ What counts as "content" per format:
     DOCX/XLSX/PPTX every ZIP part except the ones stamping rewrites
     PDF           page boxes, decoded page content streams, image XObjects
     PNG           mode, size, palette and decoded pixels
+    JSON          the parsed document minus the top-level ``_akf`` key
     sidecar types the raw bytes (stamping never touches the file)
 Anything else returns None and the caller keeps the mtime comparison.
 """
@@ -50,6 +51,17 @@ def _markdown_canonical(text: str) -> str:
         return "\0" + text
     preserved = _strip_akf_from_frontmatter(m.group(1)).strip("\n")
     return preserved + "\0" + text[m.end():]
+
+
+def _json_canonical(filepath: str) -> Optional[bytes]:
+    """Parsed JSON minus the ``_akf`` stamp key, serialised canonically."""
+    import json
+
+    with open(filepath, "r", encoding="utf-8") as fh:
+        doc = json.load(fh)
+    if isinstance(doc, dict):
+        doc = {k: v for k, v in doc.items() if k != "_akf"}
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def _ooxml_digest(filepath: str) -> bytes:
@@ -129,6 +141,8 @@ def content_fingerprint(filepath: str) -> Optional[str]:
         if lower.endswith(_MARKDOWN_EXTS):
             with open(filepath, "r", encoding="utf-8") as fh:
                 data = _markdown_canonical(fh.read()).encode("utf-8")
+        elif lower.endswith(".json") and not lower.endswith(".akf.json"):
+            data = _json_canonical(filepath)
         elif lower.endswith(_OOXML_EXTS):
             data = _ooxml_digest(filepath)
         elif lower.endswith(".pdf"):

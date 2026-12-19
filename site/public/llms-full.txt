@@ -44,7 +44,7 @@ This is the comprehensive reference for AI agents that need to generate AKF code
 - **MIME type:** `application/vnd.akf+json`
 - **Encoding:** UTF-8 JSON
 - **Current version:** `1.0`
-- **Design:** Flat (max 2 levels nesting), minimal (~15 tokens smallest valid file), LLM-native
+- **Design:** Flat (max 2 levels nesting), minimal (~30 tokens smallest valid file), LLM-native
 
 ### Minimal Valid AKF
 
