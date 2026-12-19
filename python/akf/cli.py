@@ -184,12 +184,12 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json) -> None:
         return
 
     if last_:
-        line = rc.last_line(root, match)
+        line, code = rc.last_status(root, match)
         if line is None:
             click.echo("No receipts yet. Install the hook: akf receipts --install")
             raise SystemExit(2)
         click.echo(line)
-        raise SystemExit(1 if "STALE" in line or " · exit 0" not in line else 0)
+        raise SystemExit(code)
 
     if pr:
         block = rc.pr_block(root)

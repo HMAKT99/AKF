@@ -480,6 +480,8 @@ def repo_root_of(cwd: str) -> Optional[str]:
 def tree_hash(root: str) -> Optional[str]:
     """Tree of the working copy (tracked files, including uncommitted edits)."""
     stash = _git(root, "stash", "create")
+    if stash is None:  # git failed (e.g. mid-merge): unknown, never guess HEAD
+        return None
     return _git(root, "rev-parse", f"{stash or 'HEAD'}^{{tree}}")
 
 
@@ -604,6 +606,23 @@ def _receipt_fields(r: dict) -> Tuple[str, int, str, str, str]:
     return cmd, int(m.group(1)) if m else -1, meta.get("result", "?"), meta.get("tree") or "", r.get("at", "")
 
 
+def last_status(root: str, match: Optional[str] = None) -> Tuple[Optional[str], int]:
+    """(one-line summary, exit code) for the latest receipt.
+
+    Exit 0 only when the run passed with an honest exit status and its tree
+    is the current tree; 1 when it failed, was masked, or the tree moved;
+    2 when there are no receipts.
+    """
+    receipts = [r for r in read_ledger(root)
+                if not match or match in _receipt_fields(r)[0]]
+    if not receipts:
+        return None, 2
+    _, _, result, tree, _ = _receipt_fields(receipts[-1])
+    line = last_line(root, match)
+    ok = result == "pass" and bool(tree) and tree == tree_hash(root)
+    return line, 0 if ok else 1
+
+
 def last_line(root: str, match: Optional[str] = None) -> Optional[str]:
     """One line: the latest receipt (optionally matching ``match``) vs the current tree."""
     receipts = [r for r in read_ledger(root)
@@ -716,6 +735,6 @@ def iter_findings(report: AuditReport, what: str) -> Iterable[Finding]:
 __all__ = [
     "AuditReport", "Finding", "RunShape", "audit", "append_receipt", "dead_doc_refs",
     "default_log_dir", "detect_run", "find_claims", "handle_hook", "install",
-    "iter_findings", "judge_output", "last_line", "make_receipt", "pr_block",
+    "iter_findings", "judge_output", "last_line", "last_status", "make_receipt", "pr_block",
     "project_slug", "read_ledger", "redact", "repo_root_of", "tree_hash",
 ]

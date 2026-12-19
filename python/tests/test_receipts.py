@@ -300,6 +300,17 @@ class TestReaders:
         (repo / "app.py").write_text("x = 3\n")
         assert runner.invoke(main, ["receipts", "--last"]).exit_code == 1
 
+    def test_cli_last_masked_failure_is_not_ok(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        rc.handle_hook(_payload("pytest -q | tail", repo, stdout="1 failed, 2 passed"))
+        result = CliRunner().invoke(main, ["receipts", "--last"])
+        assert "exit 0" in result.output and "fail_masked" in result.output
+        assert result.exit_code == 1
+
+    def test_tree_hash_unknown_when_git_fails(self, tmp_path):
+        assert rc.tree_hash(str(tmp_path)) is None  # not a git repo
+
 
 class TestInstall:
     def test_install_is_idempotent_and_preserves_settings(self, tmp_path):
