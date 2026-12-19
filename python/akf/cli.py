@@ -38,7 +38,7 @@ class _CoreFirstGroup(click.Group):
 
 
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
-@click.version_option(version="1.6.2", prog_name="akf")
+@click.version_option(version="1.7.0", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
     """AKF — the AI native file format. Check before you trust; stamp what you verified."""
