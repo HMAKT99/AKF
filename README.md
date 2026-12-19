@@ -37,6 +37,7 @@ _akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"19
 </p>
 
 <p align="center">
+  <a href="#receipts">Receipts</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#for-ai-agents">AI Agents</a> ·
   <a href="#mcp-server">MCP Server</a> ·
@@ -46,6 +47,34 @@ _akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"19
 </p>
 
 ---
+
+## Receipts
+
+What did your coding agent *claim*, and what did it *actually run*? One command, no setup, nothing sent anywhere:
+
+```console
+$ pipx run akf receipts        # or: uvx akf receipts — reads this repo's Claude Code logs
+Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
+
+  Verification runs ............................ 120
+    exit status hidden (pipe or ||, no pipefail)  120 (100%)
+    printed failures but exited 0 ............... 15   → akf receipts --show masked
+  "tests pass" claims after code changed since
+    the last passing run (preview, check each) .. 0
+  Agent-doc paths deleted from the repo ......... 0
+```
+
+`npm test | grep Tests` exits with `grep`'s status, not the tests'. Above, 15 runs printed failures but reported success. (Real output from one project; run it on yours.)
+
+Then keep honest records from now on:
+
+```bash
+akf receipts --install   # hook records every test/type-check/lint/build run in .akf/receipts.jsonl
+akf receipts --last      # pytest -q · exit 0 · pass · tree 3f2a91c (current) · 4m ago
+akf receipts --pr        # Markdown block for the PR: what ran, against which tree
+```
+
+Receipts are written by the hook from the harness record, never by the model. They are AKF units, so any tool can read them. The hook also warns the agent when a run printed failures but exited 0.
 
 ## Paste this to your agent
 
@@ -59,7 +88,7 @@ From now on:
 - Before building on any existing file, check it first:
     akf check <file>
   OK = fresh stamp with verified evidence, skip re-verification. STALE/LOW/UNSTAMPED = verify before trusting.
-If you support MCP, also register the server: {"mcpServers":{"akf":{"command":"python","args":["-m","mcp_server_akf"]}}}
+If you support MCP, install it (pip install mcp-server-akf) and register: {"mcpServers":{"akf":{"command":"python","args":["-m","mcp_server_akf"]}}}
 ```
 
 Your agent installs its own provenance layer — and every file it touches carries trust metadata from then on.

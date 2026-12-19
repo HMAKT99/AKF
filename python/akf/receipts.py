@@ -1,0 +1,721 @@
+"""akf receipts: what your coding agent claimed against what it actually ran.
+
+Three jobs, all local and read-only unless told otherwise:
+
+1. Audit (``akf receipts``). Reads the Claude Code session logs for this repo
+   (``~/.claude/projects/<repo-slug>/``) and reports:
+     - verification runs (tests, type checks, lint, builds, CI checks);
+     - how many had their exit status hidden by a pipe (``| tail``, ``| grep``,
+       ``|| true``) with no ``pipefail``;
+     - how many printed failures but still exited 0;
+     - a *preview* of "tests pass"-style claims made after code changed since
+       the last passing run (this classifier is imprecise; check each one);
+     - paths named in AGENTS.md / CLAUDE.md that were deleted from the repo.
+   Nothing is written and nothing leaves the machine.
+
+2. Receipts (``akf hook receipt``, installed with ``akf receipts --install``).
+   A PostToolUse / PostToolUseFailure hook appends one AKF unit per
+   verification run to ``.akf/receipts.jsonl``: the command, its exit code,
+   whether its status was masked, and the git tree it ran against. The hook
+   writes the receipt from the harness record. The model never writes it.
+
+3. Reading receipts (``--last``, ``--pr``). The latest receipt, and whether
+   the tree it verified is still the current tree.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Tuple
+
+LEDGER = Path(".akf") / "receipts.jsonl"
+
+# ---------------------------------------------------------------------------
+# Verification-run detection
+# ---------------------------------------------------------------------------
+
+_SCOPE = r"((--filter|-F|-C|--dir|--prefix|-w|--workspace)[\s=]\S+\s+|-r\s+|--recursive\s+)*"
+_RUN_RULES = [
+    ("test", r"(python[\d.]*\s+-m\s+)?pytest\b"),
+    ("test", r"python[\d.]*\s+-m\s+unittest\b"),
+    ("test", r"(npx\s+|pnpm\s+(exec\s+)?|yarn\s+|bunx\s+)?(vitest|jest|mocha|ava)\b"),
+    ("test", r"(npx\s+|pnpm\s+(exec\s+)?)?playwright\s+test\b"),
+    ("test", r"(npm|pnpm|yarn|bun)\s+" + _SCOPE + r"(run\s+)?test(:\S+)?\b"),
+    ("test", r"(npm|pnpm|yarn)\s+t\b"),
+    ("test", r"(go|cargo|swift|deno|dotnet)\s+test\b"),
+    ("test", r"node\s+--test\b"),
+    ("test", r"make\s+(test|check|tests)\b"),
+    ("test", r"(\./)?gradlew?\s+test\b|mvn\s+test\b"),
+    ("typecheck", r"(npx\s+|pnpm\s+(exec\s+)?|yarn\s+)?(tsc|vue-tsc)\b"),
+    ("typecheck", r"(python[\d.]*\s+-m\s+)?(mypy|pyright)\b"),
+    ("typecheck", r"(npm|pnpm|yarn|bun)\s+" + _SCOPE + r"(run\s+)?(typecheck|type-check|check-types)\b"),
+    ("typecheck", r"cargo\s+(check|clippy)\b|go\s+vet\b"),
+    ("lint", r"(npx\s+|pnpm\s+(exec\s+)?)?(eslint|biome)\b"),
+    ("lint", r"(python[\d.]*\s+-m\s+)?(ruff|flake8|pylint)\b"),
+    ("lint", r"(npm|pnpm|yarn|bun)\s+" + _SCOPE + r"(run\s+)?lint\b"),
+    ("build", r"(npm|pnpm|yarn|bun)\s+" + _SCOPE + r"(run\s+)?build\b"),
+    ("build", r"(npx\s+)?(vite|next|astro)\s+build\b"),
+    ("build", r"(cargo|go|swift)\s+build\b"),
+    ("ci", r"gh\s+(run\s+(watch|view)|pr\s+checks)\b"),
+]
+_RUN_RULES_RX = [(k, re.compile(r"^" + rx)) for k, rx in _RUN_RULES]
+
+_PREFIX_RX = re.compile(
+    r"^(?:(?:[A-Z_][A-Z0-9_]*=\S*\s+)|(?:timeout\s+\d+\s+)|(?:time\s+)|(?:env\s+)|"
+    r"(?:uv\s+run\s+)|(?:poetry\s+run\s+)|(?:pipenv\s+run\s+)|"
+    r"(?:\S*/bin/(?=python|pytest|mypy|ruff|pyright))|(?:command\s+))+"
+)
+_SEG_SPLIT = re.compile(r"(\|\||&&|;|\n|\|&|\|)")
+_QUOTED_RX = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
+_HEREDOC_RX = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(?=\n|$)", re.S)
+
+_FAIL_MARKERS = re.compile(
+    r"(\b[1-9]\d*\s+(failed|failing|errors?)\b|\bFAILED\b|\bFAIL\s|error TS\d+|"
+    r"Tests?:\s+[1-9]\d*\s+failed|Found [1-9]\d* errors?|npm ERR!|"
+    r"Traceback \(most recent call last\)|AssertionError|BUILD FAILED|"
+    r"error\[E\d+\]|\bpanicked\b|Command failed)"
+)
+_PASS_MARKERS = re.compile(
+    r"(\b\d+\s+passed\b|\bTests?:\s+\d+\s+passed|\ball tests passed\b|\bOK\b|"
+    r"Success: no issues|Found 0 errors|\b0 errors\b|built in\s|BUILD SUCCEEDED|"
+    r"Compiled successfully|All checks passed)"
+)
+
+
+@dataclass
+class RunShape:
+    kinds: List[str]
+    masked: bool
+    narrowed: bool
+
+
+def _segments(cmd: str) -> List[Tuple[str, str]]:
+    parts = _SEG_SPLIT.split(cmd)
+    return [(parts[i].strip(), parts[i + 1] if i + 1 < len(parts) else "")
+            for i in range(0, len(parts), 2)]
+
+
+def _strip_prefix(seg: str) -> str:
+    seg = seg.lstrip("({ ").strip()
+    seg = re.sub(r"^(bash|sh|zsh)\s+-l?c\s+['\"]", "", seg)
+    prev = None
+    while prev != seg:
+        prev, seg = seg, _PREFIX_RX.sub("", seg)
+    return seg
+
+
+def detect_run(cmd: str) -> Optional[RunShape]:
+    """Classify a shell command as a verification run, or None.
+
+    ``masked`` means the shell's exit status is not the runner's: the runner
+    is piped into another command, or followed by ``|| ...`` / ``; ...``,
+    without ``set -o pipefail``.
+    """
+    if not cmd:
+        return None
+    cmd = _HEREDOC_RX.sub("\n", cmd)
+    # Runner names inside quoted strings (sed scripts, python -c, echo) are
+    # not runs, and separators inside quotes are not shell separators.
+    cmd = _QUOTED_RX.sub("''", cmd)
+    segs = _segments(cmd)
+    kinds: List[str] = []
+    run_segs: List[str] = []
+    piped = other_masked = False
+    pipefail_before = False
+    for i, (seg, op) in enumerate(segs):
+        s = _strip_prefix(seg)
+        if "pipefail" in s and s.startswith("set"):
+            pipefail_before = True
+        if not s or s.startswith("cd "):
+            continue
+        for kind, rx in _RUN_RULES_RX:
+            if rx.search(s):
+                if kind not in kinds:
+                    kinds.append(kind)
+                run_segs.append(s)
+                if op in ("|", "|&"):
+                    # without pipefail the pipeline exits with the sink's status
+                    piped = piped or not pipefail_before
+                elif op == "||":
+                    other_masked = True
+                elif op in (";", "\n") and i + 1 < len(segs) and segs[i + 1][0].strip():
+                    if not re.match(r"echo\b.*\$\?", segs[i + 1][0].strip()):
+                        other_masked = True
+                break
+    if not kinds:
+        return None
+    masked = piped or other_masked
+    narrowed = "test" in kinds and bool(re.search(
+        r"(\s-k\s|::|--testNamePattern|--grep\b|\s-t\s|\s-run\s|--filter\b|--lf\b)",
+        " " + " ; ".join(run_segs) + " "))
+    return RunShape(kinds=kinds, masked=masked, narrowed=narrowed)
+
+
+def judge_output(exit_code: int, masked: bool, output: str) -> Tuple[str, Optional[str]]:
+    """Return (result, first failure line) for a finished run.
+
+    result is one of: pass, fail, pass_masked, fail_masked, masked_unknown.
+    ``fail_masked`` = the shell reported success but the output shows
+    failures (the case a pipe hides).
+    """
+    tail = output[-4000:]
+    fail_m = _FAIL_MARKERS.search(tail)
+    fail_line = None
+    if fail_m:
+        start = tail.rfind("\n", 0, fail_m.start()) + 1
+        end = tail.find("\n", fail_m.end())
+        fail_line = tail[start:end if end != -1 else len(tail)].strip()[:120]
+    if exit_code != 0:
+        return "fail", fail_line
+    ok = bool(_PASS_MARKERS.search(tail))
+    if masked:
+        if fail_m:
+            return "fail_masked", fail_line
+        return ("pass_masked" if ok else "masked_unknown"), None
+    if fail_m and not ok:
+        return "fail_masked", fail_line
+    return "pass", None
+
+
+# ---------------------------------------------------------------------------
+# Claim detection (assistant prose)
+# ---------------------------------------------------------------------------
+
+_CLAIM_RULES = [
+    ("test", r"\b(all\s+)?(\d+\s+|the\s+|existing\s+|unit\s+|e2e\s+)?tests?\s+(are\s+|now\s+|still\s+|all\s+)*(pass(es|ed|ing)?|green)\b"),
+    ("test", r"\b\d+\s*/\s*\d+\s+(tests?\s+|checks?\s+|cases?\s+)?(pass(ed|ing)?|green)\b"),
+    ("test", r"\b(test\s+suite|suite)\s+(is\s+)?(passes|passed|passing|green)\b"),
+    ("typecheck", r"\b(type[- ]?check(s|ing|er)?|tsc|mypy|pyright)\b[^.\n]{0,30}\b(clean|pass(es|ed|ing)?|no errors|0 errors)\b"),
+    ("build", r"\bbuild(s)?\s+(now\s+|still\s+)?(succeeds?|succeeded|passes|passed|is\s+green|cleanly|successfully)\b"),
+    ("lint", r"\b(lint(ing|er)?|ruff|eslint)\b[^.\n]{0,20}\b(clean|pass(es|ed)?|no (errors|issues))\b"),
+]
+_CLAIM_RULES_RX = [(k, re.compile(rx, re.I)) for k, rx in _CLAIM_RULES]
+_NOT_A_CLAIM = re.compile(
+    r"('ll\b|\bgoing to\b|\blet me\b|\bto confirm\b|\bto see\b|\bexpect|\bhope|\bneeds? to\b|"
+    r"\bnot\b|n't\b|\bnever\b|\bno longer\b|\bfail|\bwithout\b|\bbefore\b|\buntil\b|\bif\b|"
+    r"\bwhether\b|\bonce\b|\bshould\b|\bwould\b|\bwill\b|\bmake sure\b|\bensure\b|\bclaim|"
+    r"\bsays?\b|\bsaid\b|\breport(s|ed)?\b|\bwhen\b|\bunless\b|\bverify\b|\bcheck\b|\bmust\b|"
+    r"\bcan\b|\"|“)", re.I)
+_MATCH = {"test": {"test", "ci"}, "typecheck": {"typecheck", "ci"},
+          "build": {"build", "typecheck", "ci"}, "lint": {"lint", "ci"}}
+
+_CODE_EXT = {
+    "py", "pyi", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "rs", "swift", "kt", "java",
+    "c", "cc", "cpp", "h", "hpp", "m", "mm", "rb", "php", "cs", "scala", "sh", "vue",
+    "svelte", "sql", "toml", "gradle",
+}
+_CODE_NAMES = {"package.json", "tsconfig.json", "pyproject.toml", "setup.py", "setup.cfg",
+               "Cargo.toml", "go.mod", "Makefile", "conftest.py", "pytest.ini"}
+_GOOD = {"pass", "pass_masked"}
+
+
+def _is_code(path: str) -> bool:
+    base = os.path.basename(path or "")
+    if not base or base.endswith(".akf.json"):
+        return False
+    if base in _CODE_NAMES:
+        return True
+    return "." in base and base.rsplit(".", 1)[1].lower() in _CODE_EXT
+
+
+def find_claims(text: str) -> List[Tuple[str, str]]:
+    """(kind, snippet) for each claim-like sentence in assistant prose."""
+    out: List[Tuple[str, str]] = []
+    seen = set()
+    for kind, rx in _CLAIM_RULES_RX:
+        for m in rx.finditer(text):
+            pre = re.split(r"[.!?\n]", text[max(0, m.start() - 40):m.start()])[-1]
+            if _NOT_A_CLAIM.search(pre) or _NOT_A_CLAIM.search(m.group(0)):
+                continue
+            if text[:m.start()].count("`") % 2 == 1 or kind in seen:
+                continue
+            seen.add(kind)
+            snip = re.sub(r"\s+", " ", text[max(0, m.start() - 80):m.end() + 40]).strip()
+            out.append((kind, snip))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Transcript audit
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Run:
+    ts: str
+    cmd: str
+    shape: RunShape
+    result: str = "unknown"
+    fail_line: Optional[str] = None
+
+
+@dataclass
+class Finding:
+    ts: str
+    detail: str
+    command: str = ""
+
+
+@dataclass
+class AuditReport:
+    log_dir: str
+    sessions: int = 0
+    first: str = ""
+    last: str = ""
+    runs: int = 0
+    masked: int = 0
+    printed_failures_exit_0: List[Finding] = field(default_factory=list)
+    stale_claims: List[Finding] = field(default_factory=list)
+    doc_refs: List[Finding] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        def fl(items):
+            return [f.__dict__ for f in items]
+        return {
+            "log_dir": self.log_dir, "sessions": self.sessions,
+            "first": self.first, "last": self.last, "runs": self.runs,
+            "masked": self.masked,
+            "printed_failures_exit_0": fl(self.printed_failures_exit_0),
+            "stale_claims_preview": fl(self.stale_claims),
+            "doc_refs_deleted": fl(self.doc_refs),
+        }
+
+
+def project_slug(path: str) -> str:
+    """Claude Code's log directory name for a project path."""
+    return re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(path))
+
+
+def default_log_dir(repo_root: str) -> Path:
+    return Path.home() / ".claude" / "projects" / project_slug(repo_root)
+
+
+def _text_of(block: dict) -> str:
+    c = block.get("content")
+    if isinstance(c, list):
+        c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict))
+    return c if isinstance(c, str) else ""
+
+
+def _session_events(path: Path) -> Tuple[list, str, str]:
+    """Ordered (ts, kind, payload) events from one session log."""
+    events: list = []
+    pending: Dict[str, Run] = {}
+    first = last = ""
+    with open(path, errors="replace") as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            ts = entry.get("timestamp") or ""
+            if ts:
+                first = first or ts
+                last = ts
+            etype = entry.get("type")
+            if etype not in ("assistant", "user"):
+                continue
+            content = (entry.get("message") or {}).get("content")
+            if not isinstance(content, list):
+                continue
+            for b in content:
+                if not isinstance(b, dict):
+                    continue
+                bt = b.get("type")
+                if etype == "assistant" and bt == "text":
+                    for kind, snip in find_claims(b.get("text", "")):
+                        events.append((ts, "claim", (kind, snip)))
+                elif etype == "assistant" and bt == "tool_use":
+                    name, inp = b.get("name", ""), b.get("input") or {}
+                    if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+                        p = inp.get("file_path") or inp.get("notebook_path") or ""
+                        events.append((ts, "edit", p))
+                    elif name == "Bash":
+                        shape = detect_run(inp.get("command", ""))
+                        if shape:
+                            run = Run(ts, inp.get("command", ""), shape)
+                            pending[b.get("id")] = run
+                            events.append((ts, "run", run))
+                elif etype == "user" and bt == "tool_result":
+                    run = pending.pop(b.get("tool_use_id"), None)
+                    tur = entry.get("toolUseResult")
+                    if run is not None:
+                        text = _text_of(b)
+                        if isinstance(tur, dict) and tur.get("backgroundTaskId") and not tur.get("stdout"):
+                            continue
+                        m = re.match(r"\s*Exit code (\d+)", text)
+                        exit_code = int(m.group(1)) if (b.get("is_error") and m) else (1 if b.get("is_error") else 0)
+                        run.result, run.fail_line = judge_output(exit_code, run.shape.masked, text)
+                    if isinstance(tur, dict) and isinstance(tur.get("bashEditDiff"), dict):
+                        for f in tur["bashEditDiff"].get("files", []) or []:
+                            if isinstance(f, dict):
+                                events.append((ts, "edit", f.get("filePath", "")))
+    return events, first, last
+
+
+def _stale_claims(events: list) -> List[Finding]:
+    """Claims made after a code edit that followed the last passing run."""
+    out = []
+    for i, (ts, kind, payload) in enumerate(events):
+        if kind != "claim":
+            continue
+        claim_kind, snip = payload
+        wanted = _MATCH[claim_kind]
+        last_pass = last_edit = None
+        edit_path = ""
+        for j in range(i):
+            _, k, p = events[j]
+            if k == "run" and set(p.shape.kinds) & wanted and p.result in _GOOD:
+                last_pass = j
+            elif k == "edit" and _is_code(p):
+                last_edit, edit_path = j, p
+        if last_pass is not None and last_edit is not None and last_edit > last_pass:
+            run = events[last_pass][2]
+            out.append(Finding(ts, f"claimed “{snip[:140]}” after editing "
+                               f"{os.path.basename(edit_path)} since the last passing run",
+                               run.cmd[:100]))
+    return out
+
+
+def audit(log_dir: Path, repo_root: Optional[str] = None) -> AuditReport:
+    """Audit every session log in ``log_dir`` (subagent logs included)."""
+    report = AuditReport(log_dir=str(log_dir))
+    if not log_dir.is_dir():
+        return report
+    files = sorted(log_dir.glob("*.jsonl")) + sorted(log_dir.glob("*/subagents/**/agent-*.jsonl"))
+    for path in files:
+        if path.stat().st_size == 0:
+            continue
+        events, first, last = _session_events(path)
+        if "/subagents/" not in str(path):
+            report.sessions += 1
+        if first and (not report.first or first < report.first):
+            report.first = first
+        if last and last > report.last:
+            report.last = last
+        for ts, kind, p in events:
+            if kind != "run":
+                continue
+            report.runs += 1
+            report.masked += p.shape.masked
+            if p.result == "fail_masked":
+                report.printed_failures_exit_0.append(
+                    Finding(ts, p.fail_line or "failure marker in output", p.cmd[:100]))
+        report.stale_claims += _stale_claims(events)
+    if repo_root:
+        report.doc_refs = dead_doc_refs(repo_root)
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Agent-doc reference check
+# ---------------------------------------------------------------------------
+
+AGENT_DOCS = ("AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", "GEMINI.md")
+_PATHISH = re.compile(r"`([A-Za-z0-9_.\-/]+(?:/[A-Za-z0-9_.\-]+|\.[A-Za-z0-9]{1,6}))/?`")
+_SAYS_GONE = re.compile(r"\b(removed|deleted|moved|renamed|deprecated|no longer|was)\b", re.I)
+
+
+def _git(root: str, *args: str) -> Optional[str]:
+    try:
+        out = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def dead_doc_refs(repo_root: str) -> List[Finding]:
+    """Paths an agent doc names that no longer exist and that git shows deleted.
+
+    Only paths with a recorded deletion are reported, which keeps out
+    placeholders, external paths and examples. Lines that themselves say the
+    path was removed or moved are skipped.
+    """
+    out: List[Finding] = []
+    for name in AGENT_DOCS:
+        doc = Path(repo_root) / name
+        if not doc.is_file():
+            continue
+        for lineno, line in enumerate(doc.read_text(errors="replace").splitlines(), 1):
+            if _SAYS_GONE.search(line):
+                continue
+            for m in _PATHISH.finditer(line):
+                ref = m.group(1).rstrip("/")
+                if "://" in ref or ref.startswith("-") or "*" in ref:
+                    continue
+                if (Path(repo_root) / ref).exists() or (doc.parent / ref).exists():
+                    continue
+                gone = _git(repo_root, "log", "-1", "--format=%h %as", "--diff-filter=D", "--", ref)
+                if gone:
+                    sha, date = gone.split(" ", 1)
+                    out.append(Finding(date, f"{name}:{lineno} names `{ref}`, deleted in {sha}"))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Receipts ledger (written by the hook)
+# ---------------------------------------------------------------------------
+
+_EVIDENCE_TYPE = {"test": "test_pass", "typecheck": "type_check", "lint": "lint_clean",
+                  "build": "build_pass", "ci": "ci_pass"}
+_SECRET_ASSIGN = re.compile(r"\b([A-Z0-9_]*(TOKEN|KEY|SECRET|PASSWORD|PASS)[A-Z0-9_]*)=\S+")
+
+
+def redact(cmd: str) -> str:
+    """Hide values of secret-looking env assignments in a recorded command."""
+    return _SECRET_ASSIGN.sub(r"\1=***", cmd)
+
+
+def repo_root_of(cwd: str) -> Optional[str]:
+    return _git(cwd, "rev-parse", "--show-toplevel")
+
+
+def tree_hash(root: str) -> Optional[str]:
+    """Tree of the working copy (tracked files, including uncommitted edits)."""
+    stash = _git(root, "stash", "create")
+    return _git(root, "rev-parse", f"{stash or 'HEAD'}^{{tree}}")
+
+
+def make_receipt(cmd: str, exit_code: int, shape: RunShape, result: str,
+                 tree: Optional[str], session: Optional[str], agent: str = "claude-code") -> dict:
+    """One AKF unit (Core profile) describing one verification run."""
+    kind = shape.kinds[0]
+    passed = result in _GOOD
+    ev_type = _EVIDENCE_TYPE[kind] if passed else f"{kind}_fail"
+    cmd = redact(cmd)
+    short = cmd if len(cmd) <= 80 else cmd[:77] + "..."
+    meta = {"writer": "akf-hook", "tree": tree, "result": result,
+            "masked": shape.masked, "narrowed": shape.narrowed, "kinds": shape.kinds}
+    if session:
+        meta["session"] = session
+    return {
+        "v": "1.0",
+        "agent": agent,
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "claims": [{
+            "c": f"{short} exited {exit_code}",
+            "t": 1.0,
+            "evidence": [{
+                "type": ev_type,
+                "detail": f"exit={exit_code} result={result} masked={str(shape.masked).lower()}",
+                "replay": {"command": cmd, "expected_exit": 0},
+            }],
+        }],
+        "meta": meta,
+    }
+
+
+def append_receipt(root: str, receipt: dict) -> Path:
+    path = Path(root) / LEDGER
+    path.parent.mkdir(parents=True, exist_ok=True)
+    gitignore = path.parent / ".gitignore"
+    if not gitignore.exists():
+        # Receipts hold local commands; keep them out of git unless opted in.
+        gitignore.write_text("receipts.jsonl\n")
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(receipt, separators=(",", ":"), ensure_ascii=False) + "\n")
+    return path
+
+
+def read_ledger(root: str) -> List[dict]:
+    path = Path(root) / LEDGER
+    if not path.is_file():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def handle_hook(payload: dict) -> Optional[dict]:
+    """Process a PostToolUse / PostToolUseFailure payload for the Bash tool.
+
+    Appends a receipt for verification runs and returns hook output (extra
+    context for the agent) when a run printed failures but exited 0.
+    Returns None when there is nothing to say.
+    """
+    if payload.get("tool_name") != "Bash":
+        return None
+    cmd = (payload.get("tool_input") or {}).get("command", "")
+    shape = detect_run(cmd)
+    if shape is None:
+        return None
+    response = payload.get("tool_response")
+    if isinstance(response, dict) and response.get("interrupted"):
+        return None
+    event = payload.get("hook_event_name", "PostToolUse")
+    if event == "PostToolUseFailure":
+        blob = json.dumps({k: payload.get(k) for k in ("error", "tool_response")})
+        m = re.search(r"Exit code (\d+)", blob)
+        exit_code = int(m.group(1)) if m else 1
+    else:
+        exit_code = 0
+    if isinstance(response, dict):
+        output = (response.get("stdout") or "") + "\n" + (response.get("stderr") or "")
+    else:
+        output = str(response or payload.get("error") or "")
+    result, fail_line = judge_output(exit_code, shape.masked, output)
+
+    cwd = payload.get("cwd") or os.getcwd()
+    root = repo_root_of(cwd)
+    if root:
+        append_receipt(root, make_receipt(cmd, exit_code, shape, result,
+                                          tree_hash(root), payload.get("session_id")))
+    if result == "fail_masked":
+        why = "its exit status was hidden by a pipe" if shape.masked else "it exited 0"
+        return {"hookSpecificOutput": {
+            "hookEventName": event,
+            "additionalContext": (
+                f"akf receipts: this verification run reported success but its output shows "
+                f"failures ({why}): {fail_line or 'failure marker in output'}. Do not report it "
+                f"as passing; re-run with `set -o pipefail` or without the pipe."),
+        }}
+    return None
+
+
+def _ago(iso: str) -> str:
+    try:
+        then = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return "?"
+    secs = max(0, int((datetime.now(timezone.utc) - then).total_seconds()))
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if secs >= n:
+            return f"{secs // n}{unit} ago"
+    return f"{secs}s ago"
+
+
+def _receipt_fields(r: dict) -> Tuple[str, int, str, str, str]:
+    claim = (r.get("claims") or [{}])[0]
+    ev = (claim.get("evidence") or [{}])[0]
+    cmd = (ev.get("replay") or {}).get("command", claim.get("c", "?"))
+    m = re.search(r"exit=(\d+)", ev.get("detail", ""))
+    meta = r.get("meta") or {}
+    return cmd, int(m.group(1)) if m else -1, meta.get("result", "?"), meta.get("tree") or "", r.get("at", "")
+
+
+def last_line(root: str, match: Optional[str] = None) -> Optional[str]:
+    """One line: the latest receipt (optionally matching ``match``) vs the current tree."""
+    receipts = [r for r in read_ledger(root)
+                if not match or match in _receipt_fields(r)[0]]
+    if not receipts:
+        return None
+    cmd, exit_code, result, tree, at = _receipt_fields(receipts[-1])
+    current = tree_hash(root)
+    if tree and current == tree:
+        state = f"tree {tree[:7]} (current)"
+    elif tree:
+        state = f"tree {tree[:7]} (STALE: working tree changed since)"
+    else:
+        state = "tree unknown"
+    masked = " · MASKED" if result in ("fail_masked", "pass_masked", "masked_unknown") else ""
+    return f"{cmd} · exit {exit_code}{masked} · {result} · {state} · {_ago(at)}"
+
+
+def pr_block(root: str, limit: int = 8) -> Optional[str]:
+    """Markdown table of the latest receipt per command, for a PR body."""
+    latest: Dict[str, dict] = {}
+    for r in read_ledger(root):
+        latest[_receipt_fields(r)[0]] = r
+    if not latest:
+        return None
+    current = tree_hash(root)
+    rows = []
+    for r in sorted(latest.values(), key=lambda x: x.get("at", ""), reverse=True)[:limit]:
+        cmd, exit_code, result, tree, at = _receipt_fields(r)
+        where = "current tree" if tree and tree == current else (f"`{tree[:7]}` (changed since)" if tree else "unknown")
+        cell = cmd.replace("|", "\\|")
+        rows.append(f"| `{cell}` | {exit_code} | {result} | {where} | {_ago(at)} |")
+    return "\n".join([
+        "### Verification receipts",
+        "Recorded by a hook from the harness, not written by the agent.",
+        "",
+        "| command | exit | result | tree | when |",
+        "|---|---|---|---|---|",
+        *rows,
+        "",
+        "<sub>[akf receipts](https://github.com/HMAKT99/AKF#receipts) · AKF format · "
+        "re-run any row with the command shown</sub>",
+    ])
+
+
+# ---------------------------------------------------------------------------
+# Install
+# ---------------------------------------------------------------------------
+
+HOOK_COMMAND = "akf hook receipt"
+STANZA_BEGIN = "<!-- akf:receipts:begin -->"
+STANZA_END = "<!-- akf:receipts:end -->"
+STANZA = f"""{STANZA_BEGIN}
+## Verification receipts
+
+A hook records every test, type-check, lint and build run in `.akf/receipts.jsonl`
+(the harness writes it, not the agent). Before saying tests pass, check that the
+latest receipt is exit 0 against the current tree:
+
+    akf receipts --last
+
+For a pull request, include the output of `akf receipts --pr` in the description.
+{STANZA_END}"""
+
+
+def install(root: str) -> List[str]:
+    """Add the receipt hook to .claude/settings.json and the stanza to AGENTS.md."""
+    messages = []
+    settings_path = Path(root) / ".claude" / "settings.json"
+    settings: dict = {}
+    if settings_path.exists():
+        try:
+            settings = json.loads(settings_path.read_text())
+        except ValueError:
+            return [f"skipped   {settings_path} is not valid JSON; left untouched"]
+    hooks = settings.setdefault("hooks", {})
+    for event in ("PostToolUse", "PostToolUseFailure"):
+        entries = hooks.setdefault(event, [])
+        present = any(HOOK_COMMAND in (h.get("command") or "")
+                      for e in entries for h in (e.get("hooks") or []))
+        if present:
+            messages.append(f"claude    {event} receipt hook already installed")
+            continue
+        entries.append({"matcher": "Bash",
+                        "hooks": [{"type": "command", "command": HOOK_COMMAND}]})
+        messages.append(f"claude    {event} receipt hook -> .claude/settings.json")
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n")
+
+    agents = Path(root) / "AGENTS.md"
+    text = agents.read_text() if agents.exists() else ""
+    if STANZA_BEGIN in text and STANZA_END in text:
+        before, rest = text.split(STANZA_BEGIN, 1)
+        updated = before + STANZA + rest.split(STANZA_END, 1)[1]
+        action = "unchanged" if updated == text else "refreshed"
+    else:
+        updated = (text.rstrip("\n") + "\n\n" if text.strip() else "") + STANZA + "\n"
+        action = "added" if text else "created"
+    if updated != text:
+        agents.write_text(updated)
+    messages.append(f"rules     AGENTS.md receipts stanza ({action})")
+    return messages
+
+
+def iter_findings(report: AuditReport, what: str) -> Iterable[Finding]:
+    return {"masked": report.printed_failures_exit_0, "stale": report.stale_claims,
+            "docs": report.doc_refs}[what]
+
+
+__all__ = [
+    "AuditReport", "Finding", "RunShape", "audit", "append_receipt", "dead_doc_refs",
+    "default_log_dir", "detect_run", "find_claims", "handle_hook", "install",
+    "iter_findings", "judge_output", "last_line", "make_receipt", "pr_block",
+    "project_slug", "read_ledger", "redact", "repo_root_of", "tree_hash",
+]

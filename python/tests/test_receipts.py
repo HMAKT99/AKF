@@ -1,0 +1,351 @@
+"""Tests for akf receipts: transcript audit, receipt hook, ledger readers, install.
+
+All transcripts here are synthetic: they mirror the Claude Code JSONL shape
+(assistant tool_use / text blocks, user tool_result blocks) without real data.
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from akf import receipts as rc
+from akf.cli import main
+from akf.models import AKF
+
+
+# ---------------------------------------------------------------- helpers
+
+def _git_repo(path: Path) -> Path:
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run(["git", "-C", str(path), "config", "user.email", "t@example.com"], check=True)
+    subprocess.run(["git", "-C", str(path), "config", "user.name", "t"], check=True)
+    (path / "app.py").write_text("x = 1\n")
+    subprocess.run(["git", "-C", str(path), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "init"], check=True)
+    return path
+
+
+class _Log:
+    """Builds a synthetic Claude Code session log."""
+
+    def __init__(self):
+        self.lines = []
+        self.n = 0
+
+    def _ts(self):
+        self.n += 1
+        return f"2026-12-01T10:{self.n:02d}:00Z"
+
+    def bash(self, cmd, output, is_error=False):
+        tid = f"t{self.n}"
+        self.lines.append({"type": "assistant", "timestamp": self._ts(), "message": {"content": [
+            {"type": "tool_use", "id": tid, "name": "Bash", "input": {"command": cmd}}]}})
+        self.lines.append({"type": "user", "timestamp": self._ts(), "message": {"content": [
+            {"type": "tool_result", "tool_use_id": tid, "is_error": is_error, "content": output}]}})
+        return self
+
+    def edit(self, path):
+        self.lines.append({"type": "assistant", "timestamp": self._ts(), "message": {"content": [
+            {"type": "tool_use", "id": f"e{self.n}", "name": "Edit", "input": {"file_path": path}}]}})
+        return self
+
+    def say(self, text):
+        self.lines.append({"type": "assistant", "timestamp": self._ts(), "message": {"content": [
+            {"type": "text", "text": text}]}})
+        return self
+
+    def write(self, directory: Path, name="s1.jsonl") -> Path:
+        directory.mkdir(parents=True, exist_ok=True)
+        p = directory / name
+        p.write_text("\n".join(json.dumps(x) for x in self.lines) + "\n")
+        return p
+
+
+# ---------------------------------------------------------------- run detection
+
+class TestDetectRun:
+    @pytest.mark.parametrize("cmd,kind", [
+        ("pytest -q", "test"),
+        ("python -m pytest tests/", "test"),
+        ("cd web && npm test", "test"),
+        ("pnpm --filter api run test", "test"),
+        ("npx tsc --noEmit", "typecheck"),
+        ("uv run mypy src", "typecheck"),
+        ("ruff check .", "lint"),
+        ("npm run build", "build"),
+        ("go test ./...", "test"),
+        ("gh pr checks 12", "ci"),
+    ])
+    def test_recognises_runners(self, cmd, kind):
+        shape = rc.detect_run(cmd)
+        assert shape is not None and kind in shape.kinds
+
+    @pytest.mark.parametrize("cmd", [
+        "ls -la", "git status", "cat pytest.ini", "echo 'run pytest later'",
+        "sed -i 's/pytest -q/pytest -x/' Makefile", 'python -c "print(\'npm test\')"',
+    ])
+    def test_ignores_non_runs(self, cmd):
+        assert rc.detect_run(cmd) is None
+
+    @pytest.mark.parametrize("cmd", [
+        "pytest -q | tail -5", "npm test 2>&1 | grep -E 'FAIL|Tests'", "pytest || true",
+        "pytest; echo done",
+    ])
+    def test_masked(self, cmd):
+        assert rc.detect_run(cmd).masked
+
+    @pytest.mark.parametrize("cmd", [
+        "pytest -q", "set -o pipefail; pytest -q | tail -5", "pytest -q; echo exit=$?",
+    ])
+    def test_not_masked(self, cmd):
+        assert not rc.detect_run(cmd).masked
+
+    def test_narrowed(self):
+        assert rc.detect_run("pytest -k auth").narrowed
+        assert not rc.detect_run("pytest").narrowed
+
+
+class TestJudgeOutput:
+    def test_masked_failure(self):
+        result, line = rc.judge_output(0, True, "....F\n1 failed, 4 passed in 0.2s")
+        assert result == "fail_masked"
+        assert "1 failed" in line
+
+    def test_masked_pass(self):
+        assert rc.judge_output(0, True, "5 passed in 0.1s")[0] == "pass_masked"
+
+    def test_real_failure(self):
+        assert rc.judge_output(1, False, "1 failed")[0] == "fail"
+
+    def test_clean_pass(self):
+        assert rc.judge_output(0, False, "5 passed")[0] == "pass"
+
+
+# ---------------------------------------------------------------- audit
+
+class TestAudit:
+    def test_counts_masked_and_hidden_failures(self, tmp_path):
+        logs = tmp_path / "logs"
+        (_Log()
+         .bash("pytest -q | tail -3", "1 failed, 9 passed in 0.3s")
+         .bash("pytest -q | tail -3", "10 passed in 0.3s")
+         .bash("pytest -q", "10 passed in 0.3s")
+         .write(logs))
+        report = rc.audit(logs)
+        assert report.sessions == 1
+        assert report.runs == 3
+        assert report.masked == 2
+        assert len(report.printed_failures_exit_0) == 1
+        assert "1 failed" in report.printed_failures_exit_0[0].detail
+
+    def test_stale_claim_after_edit(self, tmp_path):
+        logs = tmp_path / "logs"
+        (_Log()
+         .bash("pytest -q", "10 passed")
+         .edit("/repo/src/auth.py")
+         .say("Done. All tests pass.")
+         .write(logs))
+        report = rc.audit(logs)
+        assert len(report.stale_claims) == 1
+        assert "auth.py" in report.stale_claims[0].detail
+
+    def test_backed_claim_is_not_stale(self, tmp_path):
+        logs = tmp_path / "logs"
+        (_Log()
+         .edit("/repo/src/auth.py")
+         .bash("pytest -q", "10 passed")
+         .say("All tests pass.")
+         .write(logs))
+        assert rc.audit(logs).stale_claims == []
+
+    def test_doc_edit_does_not_make_claim_stale(self, tmp_path):
+        logs = tmp_path / "logs"
+        (_Log()
+         .bash("pytest -q", "10 passed")
+         .edit("/repo/README.md")
+         .say("All tests pass.")
+         .write(logs))
+        assert rc.audit(logs).stale_claims == []
+
+    def test_hypothetical_is_not_a_claim(self):
+        assert rc.find_claims("Let me make sure the tests pass.") == []
+        assert rc.find_claims("I'll check whether tests pass") == []
+        assert rc.find_claims("All 42 tests pass.")
+
+    def test_subagent_logs_counted_as_runs_not_sessions(self, tmp_path):
+        logs = tmp_path / "logs"
+        _Log().bash("pytest -q", "1 passed").write(logs)
+        _Log().bash("npm test | tail", "2 passed").write(logs / "s1" / "subagents", "agent-a.jsonl")
+        report = rc.audit(logs)
+        assert report.sessions == 1
+        assert report.runs == 2
+
+    def test_missing_log_dir_is_empty_report(self, tmp_path):
+        report = rc.audit(tmp_path / "nope")
+        assert report.runs == 0 and report.sessions == 0
+
+    def test_project_slug_matches_claude_code(self):
+        assert rc.project_slug("/Users/me/my.repo") == "-Users-me-my-repo"
+
+
+class TestDeadDocRefs:
+    def test_reports_deleted_path_only(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / "old_helper.py").write_text("y = 2\n")
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "add"], check=True)
+        subprocess.run(["git", "-C", str(repo), "rm", "-q", "old_helper.py"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "rm"], check=True)
+        (repo / "AGENTS.md").write_text(
+            "Use `old_helper.py` for parsing.\n"
+            "Entry point is `app.py`.\n"
+            "Example: `src/your_module.py`.\n"
+            "`legacy.py` was removed last year.\n")
+        refs = rc.dead_doc_refs(str(repo))
+        assert len(refs) == 1
+        assert "old_helper.py" in refs[0].detail and "AGENTS.md:1" in refs[0].detail
+
+
+# ---------------------------------------------------------------- hook + ledger
+
+def _payload(cmd, cwd, event="PostToolUse", stdout="", error=None):
+    p = {"hook_event_name": event, "tool_name": "Bash", "cwd": str(cwd),
+         "session_id": "sess-1", "tool_input": {"command": cmd},
+         "tool_response": {"stdout": stdout, "stderr": "", "interrupted": False}}
+    if error:
+        p["error"] = error
+    return p
+
+
+class TestHook:
+    def test_records_valid_akf_receipt(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        assert rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed")) is None
+        ledger = rc.read_ledger(str(repo))
+        assert len(ledger) == 1
+        r = ledger[0]
+        AKF(**r)  # a receipt is a valid AKF unit
+        assert r["meta"]["writer"] == "akf-hook"
+        assert r["meta"]["tree"] == rc.tree_hash(str(repo))
+        assert r["claims"][0]["evidence"][0]["type"] == "test_pass"
+        assert (repo / ".akf" / ".gitignore").read_text().strip() == "receipts.jsonl"
+
+    def test_failure_event_records_exit_code(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, event="PostToolUseFailure",
+                                error="Exit code 1\n1 failed"))
+        r = rc.read_ledger(str(repo))[0]
+        assert "exit=1" in r["claims"][0]["evidence"][0]["detail"]
+        assert r["claims"][0]["evidence"][0]["type"] == "test_fail"
+
+    def test_masked_failure_warns_agent(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        out = rc.handle_hook(_payload("pytest -q | tail -3", repo, stdout="2 failed, 8 passed"))
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        assert "2 failed" in ctx and "pipefail" in ctx
+        assert rc.read_ledger(str(repo))[0]["meta"]["result"] == "fail_masked"
+
+    def test_ignores_non_runs_and_other_tools(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        assert rc.handle_hook(_payload("ls", repo)) is None
+        assert rc.handle_hook({"tool_name": "Edit", "tool_input": {}}) is None
+        assert rc.read_ledger(str(repo)) == []
+
+    def test_redacts_secrets(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("API_TOKEN=abc123 pytest -q", repo, stdout="1 passed"))
+        line = (repo / ".akf" / "receipts.jsonl").read_text()
+        assert "abc123" not in line and "API_TOKEN=***" in line
+
+    def test_cli_hook_never_fails(self):
+        result = CliRunner().invoke(main, ["hook", "receipt"], input="not json")
+        assert result.exit_code == 0
+
+
+class TestReaders:
+    def test_last_line_current_then_stale(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        line = rc.last_line(str(repo))
+        assert "exit 0" in line and "(current)" in line
+        (repo / "app.py").write_text("x = 2\n")
+        assert "STALE" in rc.last_line(str(repo))
+
+    def test_last_line_match_and_empty(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        assert rc.last_line(str(repo)) is None
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        rc.handle_hook(_payload("npx tsc --noEmit", repo, stdout=""))
+        assert rc.last_line(str(repo), "pytest").startswith("pytest -q")
+
+    def test_pr_block(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        rc.handle_hook(_payload("pytest -q", repo, stdout="4 passed"))
+        block = rc.pr_block(str(repo))
+        assert block.startswith("### Verification receipts")
+        assert block.count("| `pytest -q` |") == 1  # latest per command
+        assert "current tree" in block
+
+    def test_cli_last_exit_codes(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        runner = CliRunner()
+        assert runner.invoke(main, ["receipts", "--last"]).exit_code == 2
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        assert runner.invoke(main, ["receipts", "--last"]).exit_code == 0
+        (repo / "app.py").write_text("x = 3\n")
+        assert runner.invoke(main, ["receipts", "--last"]).exit_code == 1
+
+
+class TestInstall:
+    def test_install_is_idempotent_and_preserves_settings(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / ".claude").mkdir()
+        (repo / ".claude" / "settings.json").write_text(json.dumps({"model": "opus"}))
+        rc.install(str(repo))
+        first = (repo / ".claude" / "settings.json").read_text()
+        rc.install(str(repo))
+        assert (repo / ".claude" / "settings.json").read_text() == first
+        settings = json.loads(first)
+        assert settings["model"] == "opus"
+        for event in ("PostToolUse", "PostToolUseFailure"):
+            entries = settings["hooks"][event]
+            assert len(entries) == 1 and entries[0]["matcher"] == "Bash"
+            assert entries[0]["hooks"][0]["command"] == "akf hook receipt"
+        agents = (repo / "AGENTS.md").read_text()
+        assert agents.count(rc.STANZA_BEGIN) == 1 and "akf receipts --last" in agents
+
+    def test_invalid_settings_left_untouched(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / ".claude").mkdir()
+        (repo / ".claude" / "settings.json").write_text("{not json")
+        msgs = rc.install(str(repo))
+        assert msgs[0].startswith("skipped")
+        assert (repo / ".claude" / "settings.json").read_text() == "{not json"
+
+
+class TestCliAudit:
+    def test_audit_output(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        logs = tmp_path / "logs"
+        _Log().bash("pytest -q | tail -3", "1 failed, 2 passed").write(logs)
+        out = CliRunner().invoke(main, ["receipts", "--logs", str(logs)]).output
+        assert "Verification runs" in out and "1 (100%)" in out
+        assert "Nothing was written or sent" in out
+        assert not (repo / ".akf").exists()
+
+    def test_show_and_json(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        logs = tmp_path / "logs"
+        _Log().bash("pytest -q | tail -3", "1 failed, 2 passed").write(logs)
+        runner = CliRunner()
+        shown = runner.invoke(main, ["receipts", "--logs", str(logs), "--show", "masked"]).output
+        assert "1 failed" in shown and "$ pytest -q | tail -3" in shown
+        data = json.loads(runner.invoke(main, ["receipts", "--logs", str(logs), "--json"]).output)
+        assert data["runs"] == 1 and data["masked"] == 1
