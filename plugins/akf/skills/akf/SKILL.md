@@ -6,7 +6,7 @@ akf:
   claims:
     - c: Trust metadata for plugins/akf/skills/akf/SKILL.md
       t: 0.7
-      id: 6158635f
+      id: 60e4fab7
       src: unspecified
       tier: 3
       ver: false
@@ -14,18 +14,18 @@ akf:
       decay: 365
       kind: skill
       evidence:
-        - type: human_review
-          detail: "reviewed by @HMAKT99"
-          at: "2026-10-20T03:32:39.967327+00:00"
-  id: "akf-ab8408da14ec"
+        - type: other
+          detail: claude plugin validate passed; awaiting maintainer review
+          at: "2026-12-19T16:19:47.942804+00:00"
+  id: "akf-3bf1ee60aae2"
   agent: "claude-code"
-  at: "2026-10-20T03:32:39.967760+00:00"
+  at: "2026-12-19T16:19:47.943137+00:00"
   label: public
   inherit: true
   ext: false
-  hash: "sha256:b12ab993b4b22c4a"
+  hash: "sha256:92cdbdafe6644005"
   meta:
-    content_hash: "sha256:fca1d0fd91611d6b"
+    content_hash: "sha256:2d9b50812bb6d27f"
   sv: "1.1"
 ---
 
