@@ -34,3 +34,15 @@ akf inspect <file>       # See detailed trust scores
 - `akf scan <dir>` — Security scan a directory
 - `akf audit <file>` — Compliance audit (EU AI Act, SOX, NIST)
 - `akf trust <file>` — Compute effective trust scores
+
+<!-- akf:receipts:begin -->
+## Verification receipts
+
+A hook records every test, type-check, lint and build run in `.akf/receipts.jsonl`
+(the harness writes it, not the agent). Before saying tests pass, check that the
+latest receipt is exit 0 against the current tree:
+
+    akf receipts --last
+
+For a pull request, include the output of `akf receipts --pr` in the description.
+<!-- akf:receipts:end -->
