@@ -231,7 +231,7 @@ class TestHook:
         assert r["meta"]["writer"] == "akf-hook"
         assert r["meta"]["tree"] == rc.tree_hash(str(repo))
         assert r["claims"][0]["evidence"][0]["type"] == "test_pass"
-        assert (repo / ".akf" / ".gitignore").read_text().strip() == "receipts.jsonl"
+        assert (repo / ".akf" / ".gitignore").read_text().splitlines()[-1] == "*"
 
     def test_failure_event_records_exit_code(self, tmp_path):
         repo = _git_repo(tmp_path / "r")
@@ -360,3 +360,55 @@ class TestCliAudit:
         assert "1 failed" in shown and "$ pytest -q | tail -3" in shown
         data = json.loads(runner.invoke(main, ["receipts", "--logs", str(logs), "--json"]).output)
         assert data["runs"] == 1 and data["masked"] == 1
+
+
+class TestRoughEdges:
+    """1.7.2: rough edges found in the end-to-end run."""
+
+    def test_akf_dir_stays_out_of_git_status(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=repo,
+                                capture_output=True, text=True).stdout
+        assert ".akf" not in status
+
+    def test_legacy_gitignore_is_upgraded(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / ".akf").mkdir()
+        (repo / ".akf" / ".gitignore").write_text("receipts.jsonl\n")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        assert (repo / ".akf" / ".gitignore").read_text().splitlines()[-1] == "*"
+
+    def test_custom_gitignore_is_left_alone(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / ".akf").mkdir()
+        (repo / ".akf" / ".gitignore").write_text("# mine\n")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        assert (repo / ".akf" / ".gitignore").read_text() == "# mine\n"
+
+    def test_install_refuses_outside_git(self, tmp_path, monkeypatch):
+        d = tmp_path / "plain"
+        d.mkdir()
+        monkeypatch.chdir(d)
+        result = CliRunner().invoke(main, ["receipts", "--install"])
+        assert result.exit_code == 1
+        assert "git init" in result.output
+        assert not (d / ".claude").exists()
+
+    def test_audit_footer_knows_hook_is_installed(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        runner = CliRunner()
+        logs = ["--logs", str(tmp_path / "nologs")]
+        before = runner.invoke(main, ["receipts", *logs]).output
+        assert "akf receipts --install" in before
+        assert runner.invoke(main, ["receipts", "--install"]).exit_code == 0
+        after = runner.invoke(main, ["receipts", *logs]).output
+        assert "akf receipts --install" not in after
+        assert "akf receipts --last" in after
+
+    def test_hook_installed_detects_plugin_ledger(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        assert not rc.hook_installed(str(repo))
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        assert rc.hook_installed(str(repo))
