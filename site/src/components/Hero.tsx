@@ -43,7 +43,8 @@ From now on:
 - Before building on any existing file, check it first:
     akf check <file>
   OK = fresh stamp with verified evidence, skip re-verification. STALE/LOW/UNSTAMPED = verify before trusting.
-If you support MCP, also register the server: {"mcpServers":{"akf":{"command":"python","args":["-m","mcp_server_akf"]}}}`;
+- Before saying tests pass, run: akf receipts --last   (exit 0 = passed against the current code)
+If you support MCP, install it (pip install mcp-server-akf) and register: {"mcpServers":{"akf":{"command":"python","args":["-m","mcp_server_akf"]}}}`;
 
 function CopyAgentPrompt() {
   const [copied, setCopied] = useState(false);
@@ -77,19 +78,19 @@ function CopyAgentPrompt() {
 
 const steps = [
   {
-    title: 'Paste to your agent',
-    description: 'Your agent installs AKF and wires up hooks itself — git, Claude Code, rules files.',
-    code: 'akf init',
+    title: 'See what really ran',
+    description: 'Audit your Claude Code logs: hidden exit codes, failures reported as passes. No setup, nothing uploaded.',
+    code: 'pipx run akf receipts',
     icon: (
       <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
       </svg>
     ),
   },
   {
-    title: 'Agents stamp their work',
-    description: 'Every file carries who made it, what was verified, and how much to trust it.',
-    code: 'akf stamp app.py --evidence "42/42 tests passed"',
+    title: 'Keep receipts',
+    description: 'A hook records every test, type-check and build run as an AKF receipt. The model never writes them.',
+    code: 'akf receipts --install',
     icon: (
       <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
@@ -98,8 +99,8 @@ const steps = [
   },
   {
     title: 'Check before you trust',
-    description: 'The next agent checks the stamp instead of re-verifying. One line, ~20 tokens.',
-    code: 'akf check app.py',
+    description: 'Is the last passing run still about the current code? One line answers it — for runs and for stamped files.',
+    code: 'akf receipts --last',
     icon: (
       <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
@@ -124,9 +125,9 @@ export default function Hero() {
         </h1>
 
         <p className="mt-6 text-lg sm:text-xl text-text-secondary max-w-2xl mx-auto">
-          <span className="text-text-primary font-semibold">One akf check line (~20 tokens, ~0.1 s) tells the next agent whether to re-verify.</span>
+          <span className="text-text-primary font-semibold">What did your coding agent claim, and what did it actually run?</span>
           <br />
-          Trust metadata that travels with every AI-generated file — so the next agent (or human) knows what it can build on.
+          <code className="text-accent">akf receipts</code> shows hidden exit codes and failures reported as passes, then keeps hook-written receipts in an open format any tool can read.
         </p>
 
         {/* 3-step workflow */}
@@ -153,9 +154,9 @@ export default function Hero() {
         </div>
 
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <CopyCommand command="pipx run akf receipts" />
           <CopyAgentPrompt />
           <CopyCommand command="pip install akf" />
-          <CopyCommand command="npm install akf-format" />
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">

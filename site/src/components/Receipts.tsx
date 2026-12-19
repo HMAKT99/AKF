@@ -1,0 +1,72 @@
+import SectionHeading from '../ui/SectionHeading';
+import CodeBlock from '../ui/CodeBlock';
+
+const AUDIT = `$ pipx run akf receipts        # or: uvx akf receipts
+Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
+
+  Verification runs ............................ 120
+    exit status hidden (pipe or ||, no pipefail)  120 (100%)
+    printed failures but exited 0 ............... 15   → akf receipts --show masked
+  "tests pass" claims after code changed since
+    the last passing run (preview, check each) .. 0
+  Agent-doc paths deleted from the repo ......... 0`;
+
+const KEEP = `akf receipts --install   # hook records every test/type-check/lint/build run
+akf receipts --last      # pytest -q · exit 0 · pass · tree 3f2a91c (current) · 4m ago
+akf receipts --pr        # Markdown block for the PR: what ran, against which tree`;
+
+const points = [
+  {
+    title: 'Written by the hook, not the model',
+    body: 'Each receipt comes from the harness record: command, exit code, and the git tree it ran against. The agent cannot write or edit it.',
+  },
+  {
+    title: 'Catches the hidden failure',
+    body: (
+      <>
+        <code className="text-accent">npm test | grep Tests</code> exits with grep’s status, not the tests’. The hook
+        tells the agent when a run printed failures but exited 0.
+      </>
+    ),
+  },
+  {
+    title: 'Local and read-only',
+    body: 'The audit reads logs already on your machine. Nothing is uploaded, and the ledger stays out of git by default.',
+  },
+];
+
+export default function Receipts() {
+  return (
+    <section id="receipts" className="py-20 px-6">
+      <div className="max-w-4xl mx-auto">
+        <SectionHeading
+          title="Receipts: what your agent claimed vs what it actually ran"
+          subtitle="One command, no setup. Real output from one project — run it on yours."
+        />
+
+        <CodeBlock code={AUDIT} filename="terminal" />
+
+        <p className="mt-4 text-sm text-text-secondary text-center">
+          15 runs printed failures but reported success, because a pipe hid the exit code.
+        </p>
+
+        <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {points.map((p) => (
+            <div key={p.title} className="rounded-xl border border-border-subtle bg-surface-raised p-5">
+              <h3 className="font-semibold text-text-primary">{p.title}</h3>
+              <p className="mt-2 text-sm text-text-secondary">{p.body}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-10">
+          <p className="mb-3 text-sm font-medium text-text-primary">Then keep honest records from now on:</p>
+          <CodeBlock code={KEEP} language="bash" />
+          <p className="mt-3 text-sm text-text-secondary">
+            Receipts are AKF units in <code className="text-accent">.akf/receipts.jsonl</code>, so any tool can read them.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}

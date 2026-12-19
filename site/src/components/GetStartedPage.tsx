@@ -46,6 +46,24 @@ interface PersonaTab {
 
 const personaTabs: PersonaTab[] = [
   {
+    id: 'coding',
+    label: 'Coding Agents',
+    icon: (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    ),
+    pain: '"My agent said the tests pass. Did it actually run them?"',
+    snippet: `# Audit this repo's Claude Code logs (read-only, nothing uploaded)
+pipx run akf receipts
+
+# Record every test/type-check/build run from now on
+akf receipts --install
+akf receipts --last   # exit 0 = passed against the current code`,
+    snippetLang: 'bash',
+    outcome: 'See runs whose exit code a pipe hid, and failures reported as passes. Then keep hook-written receipts, and paste akf receipts --pr into the PR.',
+  },
+  {
     id: 'workers',
     label: 'Knowledge Workers',
     icon: (
@@ -155,29 +173,44 @@ const detections = [
 ];
 
 /* ── Simple syntax highlight ── */
+// One combined pass per language: chained replaces re-matched the markup they
+// had just inserted (`# x` rendered as `"text-gray-500">#  x`).
+type Rule = [pattern: string, cls: string];
+
+function paint(code: string, rules: Rule[]): string {
+  const rx = new RegExp(rules.map(([p]) => `(${p})`).join('|'), 'gm');
+  return code.replace(rx, (...m: string[]) => {
+    for (let i = 0; i < rules.length; i++) {
+      if (m[i + 1] !== undefined) return `<span class="${rules[i][1]}">${m[i + 1]}</span>`;
+    }
+    return m[0];
+  });
+}
+
+const HL: Record<string, Rule[]> = {
+  bash: [
+    ['#.*', 'text-gray-500'],
+    ['"(?:[^"\\\\]|\\\\.)*"', 'text-amber-300'],
+    ['--[\\w-]+', 'text-sky-400'],
+    ['^\\s*(?:akf|pip|pipx|npm)\\b', 'text-emerald-400'],
+  ],
+  python: [
+    ['#.*', 'text-gray-500'],
+    ['"(?:[^"\\\\]|\\\\.)*"', 'text-amber-300'],
+    ['\\b(?:from|import|def|class|return|if|else|for|in|with|as|True|False|None)\\b', 'text-purple-400'],
+    ['\\b\\d+\\.?\\d*\\b', 'text-emerald-400'],
+  ],
+  typescript: [
+    ['//.*', 'text-gray-500'],
+    ["'(?:[^'\\\\]|\\\\.)*'", 'text-amber-300'],
+    ['\\b(?:import|from|const|let|var|function|return|export|type|interface)\\b', 'text-purple-400'],
+    ['\\b\\d+\\.?\\d*\\b', 'text-emerald-400'],
+  ],
+};
+
 function highlightCode(code: string, lang: string): string {
-  if (lang === 'bash') {
-    return code
-      .replace(/(#.*)/g, '<span class="text-gray-500">$1</span>')
-      .replace(/("(?:[^"\\]|\\.)*")/g, '<span class="text-amber-300">$1</span>')
-      .replace(/(--[\w-]+)/g, '<span class="text-sky-400">$1</span>')
-      .replace(/^(\s*)(akf|pip|npm)/gm, '$1<span class="text-emerald-400">$2</span>');
-  }
-  if (lang === 'python') {
-    return code
-      .replace(/(#.*)/g, '<span class="text-gray-500">$1</span>')
-      .replace(/("(?:[^"\\]|\\.)*")/g, '<span class="text-amber-300">$1</span>')
-      .replace(/\b(from|import|def|class|return|if|else|for|in|with|as|True|False|None)\b/g, '<span class="text-purple-400">$1</span>')
-      .replace(/\b(\d+\.?\d*)\b/g, '<span class="text-emerald-400">$1</span>');
-  }
-  if (lang === 'typescript') {
-    return code
-      .replace(/(\/\/.*)/g, '<span class="text-gray-500">$1</span>')
-      .replace(/('(?:[^'\\]|\\.)*')/g, '<span class="text-amber-300">$1</span>')
-      .replace(/\b(import|from|const|let|var|function|return|export|type|interface)\b/g, '<span class="text-purple-400">$1</span>')
-      .replace(/\b(\d+\.?\d*)\b/g, '<span class="text-emerald-400">$1</span>');
-  }
-  return code;
+  const rules = HL[lang];
+  return rules ? paint(code, rules) : code;
 }
 
 /* ── Trust score color ── */

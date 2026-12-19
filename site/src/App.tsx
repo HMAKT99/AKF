@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
+import Receipts from './components/Receipts';
 import ValueProps from './components/ValueProps';
 import SDKUsage from './components/SDKUsage';
 import FormatSupport from './components/FormatSupport';
@@ -35,6 +36,7 @@ function HomePage() {
     <>
       {/* ── INTRO ── */}
       <Hero />
+      <Receipts />
       <InteractiveDemo />
       <ValueProps />
       <AutoStamping />
