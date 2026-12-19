@@ -52,6 +52,15 @@ _EVIDENCE_PATTERNS = [
 ]
 
 
+# A review "by" an agent is not a human review. Without this, an agent writing
+# "reviewed by claude-code" would grant itself the strongest evidence type.
+_AGENT_REVIEWER = re.compile(
+    r"(?:reviewed|approved|review(?:ed)?)\s*by\s*@?[\w.-]*"
+    r"(?:claude|gpt|codex|copilot|cursor|gemini|llm|agent|bot|devin|aider|openclaw|windsurf)",
+)
+_AGENT_REVIEW_PHRASE = re.compile(r"\b(?:agent|ai|llm|self)[\s-]*(?:review|check)")
+
+
 def _parse_metrics(s: str) -> Optional[dict]:
     """Extract receipt strength from an evidence string (#125).
 
@@ -75,7 +84,8 @@ def parse_evidence_string(s: str) -> Evidence:
 
     Auto-detects type from common patterns (test_pass, type_check,
     lint_clean, ci_pass, human_review) and receipt strength metrics.
-    Falls back to 'other'.
+    A review attributed to an agent ("reviewed by claude-code", "agent
+    review") is 'agent_review', never 'human_review'. Falls back to 'other'.
     """
     lower = s.lower()
     ev_type = "other"
@@ -83,6 +93,10 @@ def parse_evidence_string(s: str) -> Evidence:
         if re.search(pattern, lower):
             ev_type = etype
             break
+    if ev_type == "human_review" and (
+        _AGENT_REVIEWER.search(lower) or _AGENT_REVIEW_PHRASE.search(lower)
+    ):
+        ev_type = "agent_review"
 
     return Evidence(
         type=ev_type,

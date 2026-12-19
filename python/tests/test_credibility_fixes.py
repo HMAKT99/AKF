@@ -139,3 +139,42 @@ class TestInitNoEvidenceFreeHook:
         core = out[out.index("Core commands"):out.index("More commands")]
         for name in ("check", "stamp", "replay", "read", "init"):
             assert name in core
+
+
+# --- An agent's review is not a human review ---------------------------------
+
+import pytest as _pytest
+
+from akf.stamp import parse_evidence_string
+
+
+@_pytest.mark.parametrize("text", [
+    "reviewed by claude-code",
+    "Reviewed by @codex-bot",
+    "approved by gpt-5 agent",
+    "agent review: looks good",
+    "AI review passed",
+    "self-check: reviewed by copilot",
+])
+def test_agent_attributed_review_is_not_human_review(text):
+    assert parse_evidence_string(text).type != "human_review"
+
+
+@_pytest.mark.parametrize("text", [
+    "reviewed by @HMAKT99",
+    "human review by Dana",
+    "peer review approved",
+    "code review by @alice",
+])
+def test_human_review_still_classified(text):
+    assert parse_evidence_string(text).type == "human_review"
+
+
+def test_agent_review_alone_does_not_reach_ok(tmp_path):
+    from akf.check import check_file
+    from akf.stamp import stamp_file
+
+    f = tmp_path / "notes.md"
+    f.write_text("# notes\n")
+    stamp_file(str(f), agent="claude-code", evidence=["reviewed by claude-code"])
+    assert check_file(str(f)).status == "LOW"
