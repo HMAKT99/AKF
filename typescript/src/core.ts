@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { AKFUnit, Claim } from "./models.js";
-import { normalizeUnit } from "./models.js";
+import { normalizeClaim, normalizeUnit } from "./models.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -99,7 +99,10 @@ export function createMulti(
   claims: Partial<Claim>[],
   envelope?: Partial<Omit<AKFUnit, "v" | "claims">>
 ): AKFUnit {
-  const claimObjects: Claim[] = claims.map((c, i) => {
+  const claimObjects: Claim[] = claims.map((raw, i) => {
+    // Accept descriptive names (content, confidence, ...) as well as compact
+    // ones; without this, {content, confidence} produced c:"" and t:0.7.
+    const c = normalizeClaim(raw as Record<string, unknown>) as Partial<Claim>;
     const t = c.t ?? 0.7;
     assertConfidence(t, `createMulti: claims[${i}].t`);
     return {

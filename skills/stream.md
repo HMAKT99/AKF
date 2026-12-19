@@ -13,18 +13,22 @@ Stream trust metadata alongside AI output in real-time using AKF.
 ```python
 import akf
 
-# Stream with context manager — metadata auto-attaches on close
+# Stream with a context manager. This records trust metadata only: each
+# write() becomes one claim in an .akfl sidecar (here output.md.akfl). Your
+# own code still writes the text itself to output.md.
 with akf.stream("output.md", model="gpt-4o") as s:
     for chunk in llm_response:
         s.write(chunk)
 
-# Or use AKFStream directly
+# Or use AKFStream directly (same behaviour: writes analysis.md.akfl)
 from akf import AKFStream
 
 with AKFStream("analysis.md", model="claude-sonnet-4-20250514") as stream:
     stream.write("## Market Analysis\n")
     stream.write("Revenue grew 12% YoY...")
-# Trust metadata embedded on close
+
+# Turn the stream into a standalone AKF unit any tool can read:
+#   akf stream collect analysis.md.akfl -o analysis.akf
 
 # Low-level streaming API
 from akf.streaming import stream_start, stream_claim, stream_end

@@ -14,7 +14,8 @@ export interface AKFSettings {
 }
 
 export const DEFAULT_SETTINGS: AKFSettings = {
-  frontmatterKey: "akf",
+  // `_akf` holds a JSON string, the form the Python SDK and `akf check` read.
+  frontmatterKey: "_akf",
   checkSidecar: true,
   defaultAgent: "obsidian",
   defaultTrust: 0.7,
