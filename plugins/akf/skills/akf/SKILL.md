@@ -33,7 +33,16 @@ akf:
 
 Leave trust metadata on everything you produce, and check it on everything you consume. Stamps are notes agents leave for the next agent (including future you): what was done, what was verified, how much to trust it now. One `akf check` line (~20 tokens, ~0.1 s) tells you whether to re-verify.
 
-This plugin auto-stamps files you write via a PostToolUse hook. Your job is the read path and the evidence.
+This plugin records a receipt for every test, type-check, lint and build run you make (a PostToolUse hook writes `.akf/receipts.jsonl`; you never write receipts yourself). Your job is the read path and the evidence.
+
+## Before saying tests pass
+
+```bash
+akf receipts --last          # latest run: exit code, and whether the tree it verified is still current
+akf receipts --pr            # Markdown receipts block for a pull request description
+```
+
+If the hook tells you a run "reported success but its output shows failures", the exit status was hidden (usually by `| tail` or `| grep`). Do not report that run as passing: re-run it with `set -o pipefail` or without the pipe.
 
 ## Before building on an existing file
 

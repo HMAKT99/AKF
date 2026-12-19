@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from .trust import compute_all, effective_trust
 
 # Commands shown first in `akf --help`; everything else is listed under
 # "More commands" so a newcomer sees the core loop, not 46 entries.
-CORE_COMMANDS = ("check", "stamp", "replay", "read", "init")
+CORE_COMMANDS = ("receipts", "check", "stamp", "replay", "read", "init")
 
 
 class _CoreFirstGroup(click.Group):
@@ -44,6 +45,7 @@ def main(ctx) -> None:
     if ctx.invoked_subcommand is None:
         click.secho("AKF — the AI native file format", bold=True)
         click.echo()
+        click.echo("  akf receipts                           what your agent claimed vs what it actually ran")
         click.echo("  akf check <file>                       OK / LOW / STALE / UNSTAMPED in one line")
         click.echo("  akf stamp <file> --evidence \"...\"      record what you verified")
         click.echo("  akf replay <file> --run                re-run a stamp's recorded probe")
@@ -131,6 +133,113 @@ def hook_post_commit() -> None:
         stamp_commit(content=subject or "commit", agent=agent)
     except Exception:
         pass
+
+
+@hook_group.command("receipt")
+def hook_receipt() -> None:
+    """Record a verification run as an AKF receipt (Claude Code hook entry point).
+
+    Install with `akf receipts --install` (PostToolUse + PostToolUseFailure on
+    Bash). Appends to .akf/receipts.jsonl and warns the agent when a run
+    printed failures but exited 0. Always exits 0: it never blocks the agent.
+    """
+    try:
+        from .receipts import handle_hook
+
+        out = handle_hook(json.load(sys.stdin))
+        if out:
+            click.echo(json.dumps(out))
+    except Exception:
+        pass
+
+
+@main.command("receipts")
+@click.option("--show", type=click.Choice(["masked", "stale", "docs"]), default=None,
+              help="List the evidence behind one line of the audit")
+@click.option("--last", "last_", is_flag=True, help="Latest receipt vs the current tree, in one line")
+@click.option("--match", default=None, help="With --last: only receipts whose command contains this")
+@click.option("--pr", "pr", is_flag=True, help="Markdown receipts block for a pull request")
+@click.option("--install", "do_install", is_flag=True, help="Install the receipt hook and AGENTS.md stanza")
+@click.option("--logs", "logs", type=click.Path(), default=None,
+              help="Session log directory (default: Claude Code's logs for this repo)")
+@click.option("--json", "as_json", is_flag=True, help="Output the audit as JSON")
+def receipts_cmd(show, last_, match, pr, do_install, logs, as_json) -> None:
+    """What your coding agent claimed vs what it actually ran.
+
+    With no options: audit this repo's Claude Code session logs (read-only,
+    local). Reports verification runs whose exit status was hidden by a pipe,
+    runs that printed failures but exited 0, a preview of "tests pass" claims
+    made after code changed, and agent-doc paths that were deleted.
+    """
+    from . import receipts as rc
+
+    root = rc.repo_root_of(os.getcwd()) or os.getcwd()
+
+    if do_install:
+        for msg in rc.install(root):
+            click.secho(f"  {msg}", fg="yellow" if msg.startswith("skipped") else "green")
+        click.echo()
+        click.echo("Every test/type-check/lint/build run is now recorded in .akf/receipts.jsonl")
+        click.echo("(git-ignored by default). Try: akf receipts --last")
+        return
+
+    if last_:
+        line, code = rc.last_status(root, match)
+        if line is None:
+            click.echo("No receipts yet. Install the hook: akf receipts --install")
+            raise SystemExit(2)
+        click.echo(line)
+        raise SystemExit(code)
+
+    if pr:
+        block = rc.pr_block(root)
+        if block is None:
+            click.echo("No receipts yet. Install the hook: akf receipts --install")
+            raise SystemExit(2)
+        click.echo(block)
+        return
+
+    log_dir = Path(logs) if logs else rc.default_log_dir(root)
+    report = rc.audit(log_dir, repo_root=root)
+
+    if as_json:
+        click.echo(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+        return
+
+    if show:
+        items = list(rc.iter_findings(report, show))
+        if not items:
+            click.echo(f"Nothing to show for --show {show}.")
+            return
+        for f in items:
+            click.echo(f"{f.ts[:16]}  {f.detail}")
+            if f.command:
+                click.secho(f"                  $ {f.command}", dim=True)
+        return
+
+    if report.sessions == 0 and report.runs == 0:
+        click.echo(f"No Claude Code session logs found in {log_dir}")
+        click.echo("Run this inside a repo you have used Claude Code in, or pass --logs DIR.")
+    else:
+        pct = f" ({100 * report.masked // report.runs}%)" if report.runs else ""
+        click.secho(f"Claude Code logs for this repo: {report.sessions} sessions, "
+                    f"{report.first[:10]} → {report.last[:10]}", bold=True)
+        click.echo()
+        click.echo(f"  Verification runs ............................ {report.runs}")
+        click.echo(f"    exit status hidden (pipe or ||, no pipefail)  {report.masked}{pct}")
+        n = len(report.printed_failures_exit_0)
+        click.echo(f"    printed failures but exited 0 ............... {n}"
+                   + ("   → akf receipts --show masked" if n else ""))
+        n = len(report.stale_claims)
+        click.echo(f"  \"tests pass\" claims after code changed since")
+        click.echo(f"    the last passing run (preview, check each) .. {n}"
+                   + ("   → akf receipts --show stale" if n else ""))
+    n = len(report.doc_refs)
+    click.echo(f"  Agent-doc paths deleted from the repo ......... {n}"
+               + ("   → akf receipts --show docs" if n else ""))
+    click.echo()
+    click.echo("Nothing was written or sent. Keep exit codes honest from now on:")
+    click.echo("  akf receipts --install")
 
 
 @hook_group.command("claude")
