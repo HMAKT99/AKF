@@ -37,6 +37,42 @@ class _CoreFirstGroup(click.Group):
                 formatter.write_dl(rows["more"])
 
 
+def _metadata_error(file: str, exc: Exception) -> click.ClickException:
+    detail = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+    return click.ClickException(f"{file}: AKF metadata is unreadable ({detail[:120]})")
+
+
+def _load_any(file: str) -> AKF:
+    """Load trust metadata from any stamped file (embedded, sidecar or .akf).
+
+    Never raises a traceback: missing or malformed metadata is a clean error.
+    """
+    from . import universal as akf_u
+
+    try:
+        meta = akf_u.extract(file)
+        if meta is not None:
+            return AKF(**meta)
+        if file.endswith(".akf"):
+            return load(file)
+    except Exception as exc:  # malformed or legacy metadata
+        raise _metadata_error(file, exc)
+    raise click.ClickException(
+        f"No AKF metadata found in {file}. Stamp it first: akf stamp {file}")
+
+
+def _load_akf_file(file: str, command: str) -> AKF:
+    """Load a standalone .akf unit for commands that rewrite or sign one."""
+    try:
+        return load(file)
+    except Exception as exc:
+        if file.endswith((".akf", ".akf.json", ".json")):
+            raise _metadata_error(file, exc)
+        raise click.ClickException(
+            f"akf {command} works on .akf files. To get one from {file}, "
+            f"run: akf convert {file}")
+
+
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
 @click.version_option(version="1.7.1", prog_name="akf")
 @click.pass_context
@@ -478,7 +514,7 @@ def validate_cmd(file) -> None:
     """Validate an .akf file."""
     result = validate(file)
     if result.valid:
-        unit = load(file)
+        unit = _load_akf_file(file, "validate")
         level_names = {0: "Invalid", 1: "Minimal", 2: "Practical", 3: "Full"}
         label_str = unit.classification or "none"
         hash_str = "\u2713 integrity" if unit.integrity_hash else "no hash"
@@ -500,12 +536,7 @@ def validate_cmd(file) -> None:
 @click.argument("file", type=click.Path(exists=True))
 def inspect(file) -> None:
     """Pretty-print an .akf file with trust indicators."""
-    from . import universal as akf_u
-    meta = akf_u.extract(file)
-    if meta is not None:
-        unit = AKF(**meta)
-    else:
-        unit = load(file)
+    unit = _load_any(file)
 
     click.secho(f"AKF {unit.version} | {unit.id}", bold=True)
     if unit.author:
@@ -554,12 +585,7 @@ def inspect(file) -> None:
 @click.option("--json", "as_json", is_flag=True, help="Output as JSON")
 def trust(file, threshold, as_json) -> None:
     """Compute effective trust for all claims."""
-    from . import universal as akf_u
-    meta = akf_u.extract(file)
-    if meta is not None:
-        unit = AKF(**meta)
-    else:
-        unit = load(file)
+    unit = _load_any(file)
     results = compute_all(unit)
 
     if as_json:
@@ -617,7 +643,7 @@ def consume(file, output, threshold, agent, penalty) -> None:
     """Filter by trust and produce derived .akf."""
     from .transform import AKFTransformer
 
-    unit = load(file)
+    unit = _load_akf_file(file, "consume")
     transformer = AKFTransformer(unit).filter(trust_min=threshold)
     if penalty:
         transformer = transformer.penalty(penalty)
@@ -638,7 +664,7 @@ def consume(file, output, threshold, agent, penalty) -> None:
 @click.option("--format", "fmt", type=click.Choice(["tree", "json"]), default="tree")
 def provenance(file, fmt) -> None:
     """Show provenance chain."""
-    unit = load(file)
+    unit = _load_any(file)
     if fmt == "tree":
         click.echo(format_tree(unit))
     else:
@@ -660,7 +686,7 @@ def enrich(file, agent, claim, trust, ai, risk) -> None:
         click.secho("Error: Number of --claim and --trust must match", fg="red")
         sys.exit(1)
 
-    unit = load(file)
+    unit = _load_akf_file(file, "enrich")
     new_claims = list(unit.claims)
     new_ids = []
 
@@ -726,8 +752,30 @@ def embed_cmd(file, classification, claim, trust, src, ai, agent) -> None:
             click.secho("No AKF metadata found to embed. Use --claim to add claims.", fg="yellow")
         return
 
-    akf_u.embed(file, claims=claims if claims else None, metadata=metadata if metadata else None,
-                classification=classification)
+    # Merge into any existing stamp instead of replacing it: earlier claims,
+    # evidence, agent and content hash survive, and the result is always a
+    # complete AKF unit (embed used to drop `v`, so `akf check` said INVALID).
+    try:
+        existing = akf_u.extract(file) or {}
+    except Exception:
+        existing = {}
+    unit = dict(existing)
+    unit.setdefault("v", "1.0")
+    if "id" not in unit:
+        import uuid
+        unit["id"] = f"akf-{uuid.uuid4().hex[:12]}"
+    if "at" not in unit and "created" not in unit:
+        from datetime import datetime, timezone
+        unit["at"] = datetime.now(timezone.utc).isoformat()
+    if agent:
+        unit.setdefault("agent", agent)
+    if classification:
+        label_key = "label" if "label" in unit else "classification"
+        unit[label_key] = classification
+    unit["claims"] = list(unit.get("claims") or []) + claims
+    for hop in metadata.get("provenance", []):
+        unit.setdefault("provenance", []).append(hop)
+    akf_u.embed(file, metadata=unit)
     click.secho("Embedded AKF metadata into {}".format(file), fg="green")
     if claims:
         click.echo("  {} claim(s)".format(len(claims)))
@@ -1230,7 +1278,7 @@ def security_cmd(file) -> None:
     """Show security score with letter grade."""
     from .security import security_score
 
-    unit = load(file)
+    unit = _load_any(file)
     result = security_score(unit)
 
     color = "green" if result.score >= 8 else "yellow" if result.score >= 5 else "red"
@@ -1255,7 +1303,7 @@ def explain_cmd(file, claim_id) -> None:
     """Show trust explanation for claims."""
     from .trust import explain_trust
 
-    unit = load(file)
+    unit = _load_any(file)
     for claim in unit.claims:
         if claim_id and claim.id != claim_id:
             continue
@@ -1274,7 +1322,7 @@ def hash_cmd(file) -> None:
     """Compute and display/update integrity hash."""
     from .security import compute_security_hash
 
-    unit = load(file)
+    unit = _load_akf_file(file, "hash")
     new_hash = compute_security_hash(unit)
 
     if unit.integrity_hash:
@@ -1421,7 +1469,7 @@ def freshness_cmd(file):
     """Check freshness of all claims in a file."""
     from .trust import freshness_status as _freshness_status
 
-    unit = load(file)
+    unit = _load_any(file)
     for claim in unit.claims or []:
         status = _freshness_status(claim)
         icon = {"fresh": "+", "stale": "~", "expired": "!", "no_expiry": "-"}.get(status, "?")
@@ -1466,7 +1514,7 @@ def sign_cmd(file, key_path, signer):
             click.secho("No default key found. Run 'akf keygen' first.", fg="red")
             sys.exit(1)
 
-    unit = load(file)
+    unit = _load_akf_file(file, "sign")
     signed = akf_sign(unit, key_path, signer=signer)
     signed.save(file)
     click.secho(f"Signed {file}", fg="green")
@@ -1490,7 +1538,7 @@ def verify_cmd(file, key_path):
             click.secho("No default public key found. Specify --key.", fg="red")
             sys.exit(1)
 
-    unit = load(file)
+    unit = _load_akf_file(file, "verify")
     try:
         akf_verify(unit, key_path)
         click.secho(f"Signature valid", fg="green")
@@ -1516,7 +1564,7 @@ def calibrate_cmd(file, method, verifier):
     """Show or update trust calibration on all claims."""
     from .models import Calibration
 
-    unit = load(file)
+    unit = _load_akf_file(file, "calibrate")
 
     if method is None:
         # Show mode

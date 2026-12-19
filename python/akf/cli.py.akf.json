@@ -3,13 +3,13 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "cli.py",
-  "generated_at": "2026-12-19T17:40:29.861796+00:00",
+  "generated_at": "2026-12-19T18:00:11.710513+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for python/akf/cli.py",
       "t": 0.7,
-      "id": "185e56af",
+      "id": "cba8dabe",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -17,42 +17,38 @@
       "evidence": [
         {
           "type": "test_pass",
-          "detail": "59/59 tests passed (tests/test_receipts.py); full suite 2023 passed, 8 pre-existing env failures",
-          "at": "2026-12-19T17:40:29.830379+00:00",
-          "metrics": {
-            "tests_passed": 59.0,
-            "tests_total": 59.0
-          }
+          "detail": "2107 tests passed (full suite, all extras); CLI end-to-end 251/251 passed",
+          "at": "2026-12-19T18:00:11.685736+00:00"
         },
         {
           "type": "other",
-          "detail": "replayable: python -m pytest -q tests/test_receipts.py",
-          "at": "2026-12-19T17:40:29.861713+00:00",
+          "detail": "replayable: python -m pytest -q",
+          "at": "2026-12-19T18:00:11.710432+00:00",
           "replay": {
-            "command": "python -m pytest -q tests/test_receipts.py",
+            "command": "python -m pytest -q",
             "expected_exit": 0,
-            "input_hash": "sha256:4b93a6356b3cb58e"
+            "input_hash": "sha256:18969e54d5944f6d"
           }
         }
       ]
     }
   ],
-  "id": "akf-e8e89339afa2",
+  "id": "akf-1a2fea66aaa6",
   "agent": "claude-code",
-  "at": "2026-12-19T17:40:29.830716+00:00",
+  "at": "2026-12-19T18:00:11.686073+00:00",
   "label": "internal",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:e8c29a58185f6028",
+  "hash": "sha256:8f747ea62b56adc3",
   "meta": {
-    "content_hash": "sha256:e8c29a58185f6028",
+    "content_hash": "sha256:8f747ea62b56adc3",
     "deps": {
       "core.py": "sha256:036dba5ba7954234",
       "models.py": "sha256:c2c74d7d71039ac5",
       "provenance.py": "sha256:5db0a3edfc8da797",
       "trust.py": "sha256:8d5093faf85da524",
       "__init__.py": "sha256:9e23c1d4d0fe4e60",
-      "check.py": "sha256:094be51e1045fe4c",
+      "check.py": "sha256:fee2e963dcd8029e",
       "verify.py": "sha256:64528a49fa9db7f4",
       "transform.py": "sha256:f1341c1bb9e9ce63",
       "report.py": "sha256:ddcebfcc65b885c5",
@@ -75,5 +71,5 @@
     }
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:e8c29a58185f60284a624aca4a4b7cb9bd09fbc02623e781587d72aa564bcf00"
+  "integrity_hash": "sha256:8f747ea62b56adc35984598bda81d1f90cedb302918d0a47f207b5e3125bb110"
 }
