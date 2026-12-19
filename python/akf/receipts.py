@@ -514,13 +514,31 @@ def make_receipt(cmd: str, exit_code: int, shape: RunShape, result: str,
     }
 
 
+_LEGACY_GITIGNORE = "receipts.jsonl\n"  # 1.7.0-1.7.1: left .akf/ itself untracked
+_GITIGNORE = "# akf receipts: local only. Delete this file to commit receipts.\n*\n"
+
+
+def hook_installed(root: str) -> bool:
+    """True if the receipt hook is set up here: project or local Claude Code
+    settings name it, or a ledger already exists (the plugin writes one)."""
+    for name in ("settings.json", "settings.local.json"):
+        p = Path(root) / ".claude" / name
+        try:
+            if HOOK_COMMAND in p.read_text():
+                return True
+        except OSError:
+            pass
+    return (Path(root) / LEDGER).exists()
+
+
 def append_receipt(root: str, receipt: dict) -> Path:
     path = Path(root) / LEDGER
     path.parent.mkdir(parents=True, exist_ok=True)
     gitignore = path.parent / ".gitignore"
-    if not gitignore.exists():
-        # Receipts hold local commands; keep them out of git unless opted in.
-        gitignore.write_text("receipts.jsonl\n")
+    # Receipts hold local commands; keep the whole .akf/ folder out of git
+    # (including this file, so `git status` stays clean) unless opted in.
+    if not gitignore.exists() or gitignore.read_text() == _LEGACY_GITIGNORE:
+        gitignore.write_text(_GITIGNORE)
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(receipt, separators=(",", ":"), ensure_ascii=False) + "\n")
     return path
@@ -736,5 +754,5 @@ __all__ = [
     "AuditReport", "Finding", "RunShape", "audit", "append_receipt", "dead_doc_refs",
     "default_log_dir", "detect_run", "find_claims", "handle_hook", "install",
     "iter_findings", "judge_output", "last_line", "last_status", "make_receipt", "pr_block",
-    "project_slug", "read_ledger", "redact", "repo_root_of", "tree_hash",
+    "hook_installed", "project_slug", "read_ledger", "redact", "repo_root_of", "tree_hash",
 ]

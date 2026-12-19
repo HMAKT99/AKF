@@ -173,9 +173,15 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json) -> None:
     """
     from . import receipts as rc
 
-    root = rc.repo_root_of(os.getcwd()) or os.getcwd()
+    git_root = rc.repo_root_of(os.getcwd())
+    root = git_root or os.getcwd()
 
     if do_install:
+        if git_root is None:
+            click.secho("  akf receipts needs a git repository: each receipt records which "
+                        "version of the code a run verified.", fg="red")
+            click.echo("  Run `git init` here first, then `akf receipts --install` again.")
+            raise SystemExit(1)
         for msg in rc.install(root):
             click.secho(f"  {msg}", fg="yellow" if msg.startswith("skipped") else "green")
         click.echo()
@@ -238,8 +244,15 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json) -> None:
     click.echo(f"  Agent-doc paths deleted from the repo ......... {n}"
                + ("   → akf receipts --show docs" if n else ""))
     click.echo()
-    click.echo("Nothing was written or sent. Keep exit codes honest from now on:")
-    click.echo("  akf receipts --install")
+    if rc.hook_installed(root):
+        click.echo("Nothing was written or sent. The receipt hook is on here:")
+        click.echo("  akf receipts --last    latest run, and whether it still matches the code")
+        click.echo("  akf receipts --pr      receipts block for a pull request")
+    else:
+        click.echo("Nothing was written or sent. Keep exit codes honest from now on:")
+        click.echo("  akf receipts --install")
+        if git_root is None:
+            click.echo("  (receipts need a git repository: run `git init` first)")
 
 
 @hook_group.command("claude")
