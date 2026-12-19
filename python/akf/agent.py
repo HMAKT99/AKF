@@ -426,7 +426,14 @@ def detect(target: Union[str, Path, dict]) -> Optional[dict]:
 
     if isinstance(target, (str, Path)):
         path = Path(target)
-        if path.exists():
+        try:
+            # Raw JSON text is not a path: a long string must not crash with
+            # "File name too long" before the JSON branch below gets a chance.
+            is_file = (isinstance(target, Path) or not str(target).lstrip().startswith(("{", "["))) \
+                and path.exists()
+        except (OSError, ValueError):
+            is_file = False
+        if is_file:
             if path.suffix == ".akf":
                 try:
                     unit = load(path)

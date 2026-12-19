@@ -453,3 +453,52 @@ class TestTreeIncludesUntracked:
         subprocess.run(["git", "-c", "user.email=t@x.invalid", "-c", "user.name=t",
                         "commit", "-qm", "c"], cwd=repo, check=True)
         assert rc.tree_hash(str(repo)) == t1
+
+
+class TestUnmaskedHiddenFailures:
+    """Exit 0 with no pipe but a failing test summary (1.7.3)."""
+
+    @pytest.mark.parametrize("out", [
+        "1 failed, 2 passed in 0.1s",
+        "Tests:       2 failed, 10 passed, 12 total",
+        "Found 3 errors in 2 files",
+        "src/a.ts(1,1): error TS2322: Type 'x' is not assignable",
+        "FAILED tests/test_a.py::test_x - assert 1 == 2",
+    ])
+    def test_failure_summary_overrules_exit_0(self, out):
+        assert rc.judge_output(0, False, out)[0] == "fail_masked"
+
+    @pytest.mark.parametrize("out", [
+        "5 passed in 0.3s",
+        "Traceback (most recent call last):\n  ValueError: expected\n5 passed in 0.2s",
+        "test_handles_failed_login PASSED\n3 passed",
+        "Tests: 0 failed, 3 passed",
+    ])
+    def test_passing_output_stays_pass(self, out):
+        assert rc.judge_output(0, False, out)[0] == "pass"
+
+    def test_hook_warning_does_not_blame_a_pipe(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        out = rc.handle_hook(_payload("npm test", repo, stdout="Tests: 1 failed, 2 passed"))
+        msg = out["hookSpecificOutput"]["additionalContext"]
+        assert "test script itself hides failures" in msg and "pipe" not in msg.split("(")[1].split(")")[0]
+
+
+def test_detect_accepts_long_json_text():
+    import akf
+    long_json = json.dumps({"v": "1.0", "claims": [{"c": "y" * 400, "t": 0.9}]})
+    result = akf.detect(long_json)
+    assert result and result["format"] == "json_string"
+
+
+def test_same_size_edit_in_same_second_is_stale(tmp_path):
+    """git's racy-clean case: a rewrite with identical size within the same
+    second as the index must still change the tree (1.7.3)."""
+    for i in range(15):
+        repo = _git_repo(tmp_path / f"r{i}")
+        before = rc.tree_hash(str(repo))
+        target = next(p for p in repo.iterdir() if p.is_file() and p.suffix == ".py")
+        text = target.read_text()
+        target.write_text(text[:-2] + ("9" if text[-2] != "9" else "8") + text[-1])
+        assert len(target.read_text()) == len(text)
+        assert rc.tree_hash(str(repo)) != before, f"iteration {i}: edit not seen"
