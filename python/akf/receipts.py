@@ -478,11 +478,43 @@ def repo_root_of(cwd: str) -> Optional[str]:
 
 
 def tree_hash(root: str) -> Optional[str]:
-    """Tree of the working copy (tracked files, including uncommitted edits)."""
-    stash = _git(root, "stash", "create")
-    if stash is None:  # git failed (e.g. mid-merge): unknown, never guess HEAD
+    """Tree of the working copy as it is now: tracked files with uncommitted
+    edits *and* new untracked files (git-ignored files excluded).
+
+    Built in a throwaway copy of the index, so the user's staging area is never
+    touched. A new module or test file therefore makes earlier receipts STALE.
+    Returns None when git cannot say (not a repo, mid-merge, ...): unknown, never
+    a guess.
+    """
+    git_dir = _git(root, "rev-parse", "--absolute-git-dir")
+    if git_dir is None:
         return None
-    return _git(root, "rev-parse", f"{stash or 'HEAD'}^{{tree}}")
+    import shutil
+    import tempfile
+
+    fd, tmp_index = tempfile.mkstemp(prefix="akf-index-")
+    os.close(fd)
+    try:
+        real_index = os.path.join(git_dir, "index")
+        if os.path.exists(real_index):
+            shutil.copyfile(real_index, tmp_index)  # reuse git's stat cache: fast
+        else:
+            os.unlink(tmp_index)
+        env = dict(os.environ, GIT_INDEX_FILE=tmp_index)
+        for args in (("add", "-A", "--", "."), ("write-tree",)):
+            try:
+                out = subprocess.run(["git", "-C", root, *args], capture_output=True,
+                                     text=True, timeout=20, env=env)
+            except (OSError, subprocess.SubprocessError):
+                return None
+            if out.returncode != 0:
+                return None
+        return out.stdout.strip() or None
+    finally:
+        try:
+            os.unlink(tmp_index)
+        except OSError:
+            pass
 
 
 def make_receipt(cmd: str, exit_code: int, shape: RunShape, result: str,
