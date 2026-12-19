@@ -8,7 +8,7 @@ interface Stats {
   forks: number;
   issues: number;
   npmDownloads: number;
-  pypiDownloads: number;
+  pypiDownloads: number | null;
   contributors: number;
 }
 
@@ -79,7 +79,7 @@ export default function GitHubStats() {
           forks: gh?.forks_count ?? 0,
           issues: gh?.open_issues_count ?? 0,
           npmDownloads: npm?.downloads ?? 0,
-          pypiDownloads: pypi?.lastMonth ?? 0,
+          pypiDownloads: typeof pypi?.lastMonth === 'number' ? pypi.lastMonth : null,
           contributors: contributorCount,
         });
       } catch {
@@ -134,7 +134,7 @@ export default function GitHubStats() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
           }
-          value={formatNumber(stats.pypiDownloads)}
+          value={stats.pypiDownloads === null ? '—' : formatNumber(stats.pypiDownloads)}
           label="PyPI Downloads/mo"
         />
         <StatItem
