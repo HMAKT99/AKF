@@ -182,8 +182,8 @@ class TestWelcome:
     def test_bare_command(self, runner):
         result = runner.invoke(main, [])
         assert result.exit_code == 0
-        assert "Agent Knowledge Format" in result.output
-        assert "Quick start" in result.output
+        assert "AI native file format" in result.output
+        assert "akf check <file>" in result.output
 
 
 class TestDemoCmd:

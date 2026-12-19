@@ -8,8 +8,12 @@ Statuses:
     LOW       — stamped and fresh, but effective trust below threshold.
     STALE     — file content changed after it was stamped, or claims expired.
     UNSTAMPED — no AKF metadata found.
+    INVALID   — AKF metadata present but unreadable (never a traceback).
 
-Exit codes (CLI): OK=0, LOW/STALE=1, UNSTAMPED=2.
+OK requires evidence: a stamp with no evidence item is at most LOW, however
+high its self-declared confidence.
+
+Exit codes (CLI): OK=0, LOW/STALE=1, UNSTAMPED/INVALID=2.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from .fingerprint import content_unchanged
+from .fingerprint import content_fingerprint, content_unchanged
 from .models import AKF, Claim
 from .trust import effective_trust, is_expired
 
@@ -46,7 +50,7 @@ class CheckResult:
     """Result of a trust check on a single file."""
 
     file: str
-    status: str  # OK | LOW | STALE | UNSTAMPED
+    status: str  # OK | LOW | STALE | UNSTAMPED | INVALID
     exit_code: int
     trust: Optional[float] = None
     threshold: float = 0.6
@@ -88,6 +92,19 @@ class CheckResult:
         if self.reason:
             parts.append(f"reason={self.reason}")
         return " ".join(parts)
+
+
+def _invalid_reason(exc: Exception) -> str:
+    """Short, single-line reason for unreadable metadata (no traceback)."""
+    errors = getattr(exc, "errors", None)
+    if callable(errors):
+        try:
+            first = errors()[0]
+            loc = ".".join(str(p) for p in first.get("loc", ()))
+            return f"invalid_metadata:{loc or 'root'}:{first.get('type', 'error')}"
+        except Exception:
+            pass
+    return f"invalid_metadata:{type(exc).__name__}"
 
 
 def _parse_ts(value: str) -> Optional[datetime]:
@@ -166,16 +183,19 @@ def check_file(filepath: str, threshold: float = 0.6) -> CheckResult:
     from . import universal
     from .core import load
 
-    meta = universal.extract(filepath)
-    if meta is not None:
-        unit = AKF(**meta)
-    elif filepath.endswith(".akf"):
-        try:
+    try:
+        meta = universal.extract(filepath)
+        if meta is not None:
+            unit = AKF(**meta)
+        elif filepath.endswith(".akf"):
             unit = load(filepath)
-        except Exception:
+        else:
             unit = None
-    else:
-        unit = None
+    except Exception as exc:  # malformed or legacy metadata: report, never crash
+        return CheckResult(
+            file=filepath, status="INVALID", exit_code=2,
+            threshold=threshold, reason=_invalid_reason(exc),
+        )
 
     if unit is None:
         return CheckResult(
@@ -203,7 +223,18 @@ def check_file(filepath: str, threshold: float = 0.6) -> CheckResult:
     )
 
     # Staleness: the file changed after it was stamped, or claims expired.
-    if stamped_at is not None:
+    # A stored content hash is authoritative: compare it on every check, so an
+    # edit made seconds after stamping is still caught. mtime is only the
+    # fallback for stamps (or formats) without a content fingerprint.
+    stored_hash = (unit.meta or {}).get("content_hash")
+    current_hash = content_fingerprint(filepath) if stored_hash else None
+    if stored_hash and current_hash is not None:
+        if current_hash != stored_hash:
+            return CheckResult(
+                status="STALE", exit_code=1,
+                reason="modified_after_stamp", **base,
+            )
+    elif stamped_at is not None:
         try:
             mtime = datetime.fromtimestamp(os.path.getmtime(filepath), tz=timezone.utc)
             if (mtime - stamped_at).total_seconds() > _MTIME_TOLERANCE_S and not content_unchanged(
@@ -237,5 +268,10 @@ def check_file(filepath: str, threshold: float = 0.6) -> CheckResult:
 
     if overall < threshold:
         return CheckResult(status="LOW", exit_code=1, reason="below_threshold", **base)
+
+    # OK means "verified evidence on record" — self-declared confidence alone
+    # is not verification, however high.
+    if not base["evidence"]:
+        return CheckResult(status="LOW", exit_code=1, reason="no_evidence", **base)
 
     return CheckResult(status="OK", exit_code=0, **base)

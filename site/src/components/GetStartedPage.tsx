@@ -302,7 +302,7 @@ export default function GetStartedPage() {
         {/* ── SECTION 3: The Format ── */}
         <section className="mb-20">
           <h2 className="text-2xl sm:text-3xl font-bold text-text-primary text-center mb-2">The Format</h2>
-          <p className="text-text-secondary text-center mb-8">15 tokens. That's it.</p>
+          <p className="text-text-secondary text-center mb-8">A few dozen tokens. That's it.</p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Without AKF */}

@@ -24,7 +24,7 @@ akf:
 ---
 # AKF — Agent Knowledge Format
 
-AKF is the trust metadata standard for AI-generated content. Stamps are notes agents leave for the next agent: what was done, what was verified, and how much to trust it. A stamp costs ~15 tokens; re-verifying costs thousands.
+AKF is the trust metadata standard for AI-generated content. Stamps are notes agents leave for the next agent: what was done, what was verified, and how much to trust it. `akf check` answers in one ~20-token line; re-verifying from scratch costs far more.
 
 ## The protocol
 

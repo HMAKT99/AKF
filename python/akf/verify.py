@@ -145,6 +145,14 @@ def verify_file(filepath: str, run: bool = False) -> VerifyResult:
                             command=replay.command, inputs_drifted=drifted,
                             detail=f"timeout>{_REPLAY_TIMEOUT_S}s", executed=True)
 
+    # 126/127: the shell couldn't run the command (not executable / not found).
+    # That says nothing about the claim — the probe never ran.
+    if proc.returncode in (126, 127) and replay.expected_exit not in (126, 127):
+        return VerifyResult(file=filepath, verdict="UNREPLAYABLE", exit_code=3,
+                            command=replay.command, inputs_drifted=drifted,
+                            detail=f"command_not_runnable:exit={proc.returncode}",
+                            executed=True)
+
     exit_ok = proc.returncode == replay.expected_exit
     output_ok = True
     if replay.output_digest:

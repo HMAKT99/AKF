@@ -1,6 +1,6 @@
 # Skill: Stamp Trust Metadata
 
-Stamp trust metadata onto any AI-generated output using AKF. A stamp is a note you leave for the next agent: what you did, what you verified, how much to trust it. It costs ~15 tokens and saves the next session thousands in re-verification.
+Stamp trust metadata onto any AI-generated output using AKF. A stamp is a note you leave for the next agent: what you did, what you verified, how much to trust it. The next agent reads it back with one ~20-token `akf check` line instead of re-verifying blind.
 
 ## When to use
 

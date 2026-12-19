@@ -5,8 +5,10 @@ stamping happens by default instead of by discipline:
 
 - ``.akf/config.json``       — project defaults (classification, agent)
 - git post-commit hook       — stamps every commit via ``akf hook post-commit``
-- ``.claude/settings.json``  — Claude Code PostToolUse hook that stamps
-                               every file the agent writes or edits
+- ``.claude/settings.json``  — opt-in (``--only claude``): PostToolUse hook
+                               that stamps every file the agent writes or
+                               edits. It records no evidence, so its stamps
+                               read LOW; not installed by default.
 - agent rules files          — AKF protocol stanza in CLAUDE.md, AGENTS.md,
                                .cursorrules, .windsurfrules,
                                .github/copilot-instructions.md

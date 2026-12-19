@@ -4,7 +4,7 @@
 
 ## What AKF Is
 
-AKF is an open, lightweight JSON format that attaches **trust scores**, **source provenance**, and **security classification** to any file that AI creates or modifies. A minimal AKF unit is ~15 tokens. The format is designed to be producible by LLMs from a single one-shot example.
+AKF is an open, lightweight JSON format that attaches **trust scores**, **source provenance**, and **security classification** to any file that AI creates or modifies. A minimal AKF unit is ~30 tokens. The format is designed to be producible by LLMs from a single one-shot example.
 
 AKF supports both **compact** (wire format) and **descriptive** (human-readable) field names — both produce identical internal objects.
 

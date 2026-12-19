@@ -15,7 +15,7 @@ AKF (Agent Knowledge Format) is a lightweight, LLM-native file format for struct
 3. **Defaults** — Only `v`, `claims[]`, `c`, and `t` are required
 4. **Extensible** — Unknown fields silently ignored
 5. **LLM-native** — Producible from a one-shot example
-6. **Token-efficient** — 80-85% smaller than verbose JSON
+6. **Compact** — short keys and few required fields (the smallest valid file is ~30 tokens)
 
 ## Envelope Fields
 

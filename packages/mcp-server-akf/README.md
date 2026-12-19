@@ -6,7 +6,7 @@ MCP (Model Context Protocol) server that exposes 10 AKF tools to AI agents.
 Any MCP-compatible client (Claude Desktop, Claude Code, Cursor, Windsurf, etc.)
 can check, stamp, validate, audit, and scan files using the Agent Knowledge Format.
 
-**A stamp costs ~15 tokens. Re-verifying costs 15,000.** Agents stamp what they
+**One `akf check` line (~20 tokens, ~0.1 s) tells the next agent whether to re-verify.** Agents stamp what they
 verify; the next agent calls `check_file` and builds on it instead of redoing
 the work.
 

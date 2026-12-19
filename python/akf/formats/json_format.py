@@ -62,10 +62,11 @@ class JSONHandler(AKFFormatHandler):
             return
 
         if not isinstance(data, dict):
-            raise TypeError(
-                "Cannot embed AKF metadata in a non-object JSON file "
-                "(top-level type is {})".format(type(data).__name__)
-            )
+            # Arrays/scalars have no place for an _akf key: use a sidecar
+            # rather than failing (or rewriting the user's data shape).
+            from ..sidecar import create as create_sidecar
+            create_sidecar(filepath, metadata)
+            return
 
         data["_akf"] = metadata
 

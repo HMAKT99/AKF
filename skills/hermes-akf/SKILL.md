@@ -1,6 +1,6 @@
 ---
 name: akf
-description: AKF, the AI native file format (EXIF for AI) — check before you trust, stamp what you verify. A stamp costs ~15 tokens; re-verifying costs 15,000.
+description: AKF, the AI native file format (EXIF for AI) — check before you trust, stamp what you verify. One akf check line (~20 tokens) tells you whether to re-verify.
 version: 1.6.2
 author: HMAKT99
 license: MIT

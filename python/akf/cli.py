@@ -14,24 +14,43 @@ from .provenance import add_hop, format_tree
 from .trust import compute_all, effective_trust
 
 
-@click.group(invoke_without_command=True)
+# Commands shown first in `akf --help`; everything else is listed under
+# "More commands" so a newcomer sees the core loop, not 46 entries.
+CORE_COMMANDS = ("check", "stamp", "replay", "read", "init")
+
+
+class _CoreFirstGroup(click.Group):
+    def format_commands(self, ctx, formatter):
+        rows = {"core": [], "more": []}
+        for name in self.list_commands(ctx):
+            cmd = self.get_command(ctx, name)
+            if cmd is None or cmd.hidden:
+                continue
+            rows["core" if name in CORE_COMMANDS else "more"].append(
+                (name, cmd.get_short_help_str(limit=formatter.width - 6 - len(name))))
+        rows["core"].sort(key=lambda r: CORE_COMMANDS.index(r[0]))
+        with formatter.section("Core commands"):
+            formatter.write_dl(rows["core"])
+        if rows["more"]:
+            with formatter.section("More commands"):
+                formatter.write_dl(rows["more"])
+
+
+@click.group(cls=_CoreFirstGroup, invoke_without_command=True)
 @click.version_option(version="1.6.2", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
-    """AKF — Agent Knowledge Format CLI."""
+    """AKF — the AI native file format. Check before you trust; stamp what you verified."""
     if ctx.invoked_subcommand is None:
-        click.secho("AKF — Agent Knowledge Format v1.1", bold=True)
+        click.secho("AKF — the AI native file format", bold=True)
         click.echo()
-        click.echo("The trust metadata standard for every file AI touches.")
+        click.echo("  akf check <file>                       OK / LOW / STALE / UNSTAMPED in one line")
+        click.echo("  akf stamp <file> --evidence \"...\"      record what you verified")
+        click.echo("  akf replay <file> --run                re-run a stamp's recorded probe")
+        click.echo("  akf read <file>                        show the full metadata")
+        click.echo("  akf init                               wire AKF into this project")
         click.echo()
-        click.echo("Quick start:")
-        click.echo("  akf create out.akf -c 'Revenue $4.2B' -t 0.98 --src SEC")
-        click.echo("  akf validate out.akf")
-        click.echo("  akf inspect out.akf")
-        click.echo("  akf trust out.akf")
-        click.echo("  akf audit out.akf")
-        click.echo()
-        click.echo("Run 'akf --help' for all commands or 'akf create --demo' for a walkthrough.")
+        click.echo("Run 'akf --help' for all commands.")
 
 
 @main.command("init")
@@ -44,16 +63,16 @@ def main(ctx) -> None:
 @click.option("--label", "classification", default="internal", help="Default classification")
 @click.option("--path", "target", default=".", type=click.Path(), help="Project root")
 def init_cmd(only, git_hooks, agent, classification, target) -> None:
-    """Wire AKF into a project — config, git hooks, Claude Code hooks, agent rules.
+    """Wire AKF into a project — config, git hooks, agent rules.
 
-    Default-on: one command sets up everything it can detect, so every
-    commit and every agent-written file carries trust metadata automatically.
     Idempotent — safe to re-run. Use --only to scope (e.g. --only git).
+    The Claude Code auto-stamp hook is opt-in (--only claude): it records
+    no evidence, so every stamp it writes reads LOW.
     """
     from . import init_setup
 
     root = Path(target).resolve()
-    sections = set(only) if only else {"config", "git", "claude", "rules"}
+    sections = set(only) if only else {"config", "git", "rules"}
 
     messages = []
     if "config" in sections:
@@ -72,7 +91,8 @@ def init_cmd(only, git_hooks, agent, classification, target) -> None:
     click.echo()
     click.secho("AKF initialized!", bold=True)
     click.echo()
-    click.echo("Using MCP? Register the server:")
+    click.echo("Using MCP? Install the server, then register it:")
+    click.echo("  pip install mcp-server-akf")
     click.echo(init_setup.MCP_SNIPPET)
     click.echo()
     click.echo("The loop:")
@@ -208,8 +228,9 @@ def read_cmd(file, as_json) -> None:
 def check_cmd(file, threshold, as_json) -> None:
     """One-line trust check — can an agent build on this file?
 
-    Prints OK, LOW, STALE, or UNSTAMPED with trust, agent, evidence, and age.
-    Exit codes: 0=OK, 1=LOW/STALE (re-verify), 2=UNSTAMPED.
+    Prints OK, LOW, STALE, UNSTAMPED, or INVALID with trust, agent, evidence,
+    and age. OK requires evidence on record.
+    Exit codes: 0=OK, 1=LOW/STALE (re-verify), 2=UNSTAMPED/INVALID.
     """
     from .check import check_file
 

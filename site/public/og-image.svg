@@ -44,7 +44,7 @@
   <text x="110" y="400" font-family="system-ui, sans-serif" font-size="20" fill="#c0c0d0">EU AI Act Article 50 compliance in one command</text>
 
   <text x="80" y="435" font-family="monospace" font-size="20" fill="#6366f1">&#x2713;</text>
-  <text x="110" y="435" font-family="system-ui, sans-serif" font-size="20" fill="#c0c0d0">~15 tokens — compact enough for any LLM</text>
+  <text x="110" y="435" font-family="system-ui, sans-serif" font-size="20" fill="#c0c0d0">Plain JSON — compact enough for any LLM</text>
 
   <!-- Install commands -->
   <rect x="80" y="485" width="400" height="44" rx="8" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.08"/>
