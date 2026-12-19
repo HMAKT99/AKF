@@ -183,6 +183,12 @@ def check_file(filepath: str, threshold: float = 0.6) -> CheckResult:
     from . import universal
     from .core import load
 
+    if not os.path.exists(filepath):
+        return CheckResult(
+            file=filepath, status="UNSTAMPED", exit_code=2,
+            threshold=threshold, reason="file_not_found",
+        )
+
     try:
         meta = universal.extract(filepath)
         if meta is not None:

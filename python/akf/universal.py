@@ -247,6 +247,12 @@ def embed(
     for key, value in kwargs.items():
         meta[key] = value
 
+    # Every embedded record is a complete AKF unit: callers that pass only
+    # claims (the documented embed(path, claims=[...]) form) get the version
+    # field the reader requires.
+    if meta.get("claims") and "v" not in meta and "version" not in meta:
+        meta["v"] = "1.0"
+
     # Input validation
     _validate_metadata(meta)
 
