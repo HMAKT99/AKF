@@ -13,7 +13,7 @@ akf:
   claims:
     - c: "Trust metadata for skills/hermes-akf/SKILL.md"
       t: 0.7
-      id: 43edb8f1
+      id: e58219ab
       src: unspecified
       tier: 3
       ver: false
@@ -21,16 +21,16 @@ akf:
       decay: 365
       kind: skill
       evidence:
-        - type: other
-          detail: "agent self-check: token figures match benchmark measurements; awaiting maintainer review"
-          at: "2026-12-19T16:19:47.824785+00:00"
-  id: "akf-48efec67d6cf"
+        - type: human_review
+          detail: "reviewed by @HMAKT99"
+          at: "2026-12-19T16:40:56.827704+00:00"
+  id: "akf-c542bcb46958"
   agent: "claude-code"
-  at: "2026-12-19T16:19:47.825160+00:00"
+  at: "2026-12-19T16:40:56.828116+00:00"
   label: public
   inherit: true
   ext: false
-  hash: "sha256:ed2cc4f6c3478922"
+  hash: "sha256:b488486c271d9501"
   meta:
     content_hash: "sha256:7e7a2647b3b03893"
   sv: "1.1"
