@@ -83,6 +83,12 @@ _FAIL_MARKERS = re.compile(
     r"Traceback \(most recent call last\)|AssertionError|BUILD FAILED|"
     r"error\[E\d+\]|\bpanicked\b|Command failed)"
 )
+# Unambiguous failure *summaries*. Without a pipe, only these overrule a clean
+# exit: a printed Traceback or AssertionError can be part of a passing test.
+_FAIL_SUMMARY = re.compile(
+    r"(\b[1-9]\d*\s+(failed|failing)\b|Tests?:\s+[1-9]\d*\s+failed|"
+    r"Found [1-9]\d* errors?|error TS\d+|BUILD FAILED|\bFAILED\b)"
+)
 _PASS_MARKERS = re.compile(
     r"(\b\d+\s+passed\b|\bTests?:\s+\d+\s+passed|\ball tests passed\b|\bOK\b|"
     r"Success: no issues|Found 0 errors|\b0 errors\b|built in\s|BUILD SUCCEEDED|"
@@ -180,6 +186,15 @@ def judge_output(exit_code: int, masked: bool, output: str) -> Tuple[str, Option
         if fail_m:
             return "fail_masked", fail_line
         return ("pass_masked" if ok else "masked_unknown"), None
+    # Exit 0 with no pipe, yet a test summary reports failures: the exit status
+    # was hidden somewhere we cannot see (`"test": "jest || true"`, a wrapper
+    # script). Report it like a masked failure; a pass marker such as
+    # "2 passed" next to "1 failed" does not make the run green.
+    summary = _FAIL_SUMMARY.search(tail)
+    if summary:
+        start = tail.rfind("\n", 0, summary.start()) + 1
+        end = tail.find("\n", summary.end())
+        return "fail_masked", tail[start:end if end != -1 else len(tail)].strip()[:120]
     if fail_m and not ok:
         return "fail_masked", fail_line
     return "pass", None
@@ -497,7 +512,11 @@ def tree_hash(root: str) -> Optional[str]:
     try:
         real_index = os.path.join(git_dir, "index")
         if os.path.exists(real_index):
-            shutil.copyfile(real_index, tmp_index)  # reuse git's stat cache: fast
+            # copy2 keeps the index mtime. git re-hashes any entry not older
+            # than the index ("racy git"); a fresh mtime would make it trust
+            # stale stat data, so a same-size edit in the same second was
+            # reported as unchanged.
+            shutil.copy2(real_index, tmp_index)
         else:
             os.unlink(tmp_index)
         env = dict(os.environ, GIT_INDEX_FILE=tmp_index)
@@ -624,13 +643,18 @@ def handle_hook(payload: dict) -> Optional[dict]:
         append_receipt(root, make_receipt(cmd, exit_code, shape, result,
                                           tree_hash(root), payload.get("session_id")))
     if result == "fail_masked":
-        why = "its exit status was hidden by a pipe" if shape.masked else "it exited 0"
+        if shape.masked:
+            why = "its exit status was hidden by a pipe"
+            fix = "re-run with `set -o pipefail` or without the pipe"
+        else:
+            why = "it exited 0, so the test script itself hides failures"
+            fix = "check the script (e.g. `|| true` in package.json) and run the test runner directly"
         return {"hookSpecificOutput": {
             "hookEventName": event,
             "additionalContext": (
                 f"akf receipts: this verification run reported success but its output shows "
                 f"failures ({why}): {fail_line or 'failure marker in output'}. Do not report it "
-                f"as passing; re-run with `set -o pipefail` or without the pipe."),
+                f"as passing; {fix}."),
         }}
     return None
 
