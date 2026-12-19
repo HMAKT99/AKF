@@ -198,3 +198,20 @@ describe("stripNulls", () => {
     expect(result).toEqual({ a: { c: 1 }, d: [{ f: 2 }] });
   });
 });
+
+describe("createMulti with descriptive field names", () => {
+  it("maps content/confidence to c/t instead of empty defaults", () => {
+    const u = createMulti([{ content: "Revenue grew", confidence: 0.6 } as any]);
+    const c = u.claims[0] as any;
+    expect(c.c).toBe("Revenue grew");
+    expect(c.t).toBe(0.6);
+    expect(c.content).toBeUndefined();
+    expect(c.confidence).toBeUndefined();
+  });
+
+  it("still accepts compact names", () => {
+    const u = createMulti([{ c: "compact", t: 0.4 }]);
+    expect(u.claims[0].c).toBe("compact");
+    expect(u.claims[0].t).toBe(0.4);
+  });
+});

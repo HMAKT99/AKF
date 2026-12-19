@@ -83,3 +83,35 @@ jobs:
           git config --global user.email ci@example.invalid
           git config --global user.name ci
           "$RUNNER_TEMP/e2e/bin/python" scripts/e2e/run_cli.py "$RUNNER_TEMP/e2e-work"
+
+  integrations:
+    # Framework packages and editor extensions, built and exercised against the
+    # akf in this commit. Breakage here used to go unnoticed for months.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: LangChain integration
+        run: |
+          python -m venv "$RUNNER_TEMP/lc"
+          "$RUNNER_TEMP/lc/bin/pip" install -e python -e packages/langchain-akf pytest
+          "$RUNNER_TEMP/lc/bin/python" -m pytest -q packages/langchain-akf/tests
+      - name: LlamaIndex integration
+        run: |
+          python -m venv "$RUNNER_TEMP/li"
+          "$RUNNER_TEMP/li/bin/pip" install -e python -e packages/llama-index-akf pytest
+          "$RUNNER_TEMP/li/bin/python" -m pytest -q packages/llama-index-akf/tests
+      - name: VS Code extension (syntax + hover)
+        working-directory: extensions/vscode
+        run: npm ci && npm run compile
+      - name: VS Code extension (AI monitor)
+        working-directory: editors/vscode
+        run: npm install && npm run compile
+      - name: Obsidian plugin
+        working-directory: extensions/obsidian
+        run: npm ci && npm run build

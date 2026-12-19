@@ -12,7 +12,10 @@ import akf
 
 
 class AKFLoader(BaseLoader):
-    """Load .akf files as LangChain Documents.
+    """Load AKF claims as LangChain Documents.
+
+    Works on standalone .akf files and on any stamped file (Markdown, JSON,
+    code, Office, PDF, images) whose metadata is embedded or in a sidecar.
 
     Each claim becomes a separate Document with AKF metadata preserved.
 
@@ -27,7 +30,7 @@ class AKFLoader(BaseLoader):
 
     def lazy_load(self) -> Iterator[Document]:
         """Load .akf file and yield Documents for each claim."""
-        unit = akf.load(self.file_path)
+        unit = self._load_unit()
         for claim in unit.claims:
             if claim.confidence >= self.min_trust:
                 metadata = {
@@ -40,3 +43,11 @@ class AKFLoader(BaseLoader):
                     "akf_file": self.file_path,
                 }
                 yield Document(page_content=claim.content, metadata=metadata)
+
+    def _load_unit(self) -> "akf.AKF":
+        if self.file_path.endswith(".akf"):
+            return akf.load(self.file_path)
+        found = akf.read(self.file_path)
+        if found is None:
+            raise ValueError(f"No AKF metadata in {self.file_path}. Stamp it: akf stamp {self.file_path}")
+        return found if isinstance(found, akf.AKF) else akf.AKF(**found)

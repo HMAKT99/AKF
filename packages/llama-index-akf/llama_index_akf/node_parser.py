@@ -39,38 +39,36 @@ class AKFNodeParser(NodeParser):
             # Try to extract AKF metadata from node metadata
             akf_data = metadata.get("_akf") or metadata.get("akf")
 
-            if akf_data:
-                try:
-                    if isinstance(akf_data, str):
-                        unit = akf.from_json(akf_data)
-                    elif isinstance(akf_data, dict):
-                        unit = akf.load_dict(akf_data)
-                    else:
-                        unit = None
-                except Exception:
-                    unit = None
-            else:
-                # Try to detect AKF in the text itself
-                try:
-                    unit = akf.detect(text)
-                except Exception:
-                    unit = None
+            unit = None
+            try:
+                if isinstance(akf_data, akf.AKF):
+                    unit = akf_data
+                elif isinstance(akf_data, str) and akf_data.strip():
+                    unit = akf.loads(akf_data)
+                elif isinstance(akf_data, dict):
+                    unit = akf.AKF(**akf_data)
+                elif text.lstrip().startswith("{"):
+                    # The node text itself may be an AKF unit
+                    found = akf.detect(text)
+                    unit = found.get("unit") if found else None
+            except Exception:
+                unit = None
 
-            if unit and unit.claims:
+            if unit is not None and unit.claims:
                 for claim in unit.claims:
                     trust_result = akf.effective_trust(claim)
                     if trust_result.score < self.min_trust:
                         continue
                     child = TextNode(
-                        text=claim.content or claim.c or "",
+                        text=claim.content or "",
                         metadata={
                             **metadata,
                             "akf_trust": trust_result.score,
                             "akf_decision": trust_result.decision,
-                            "akf_source": claim.source or claim.src or "",
-                            "akf_tier": claim.authority_tier or claim.tier or 0,
-                            "akf_ai": bool(claim.ai_generated if claim.ai_generated is not None else claim.ai),
-                            "akf_classification": unit.label or "",
+                            "akf_source": claim.source or "",
+                            "akf_tier": claim.authority_tier or 0,
+                            "akf_ai": bool(claim.ai_generated),
+                            "akf_classification": unit.classification or "",
                         },
                     )
                     result.append(child)
