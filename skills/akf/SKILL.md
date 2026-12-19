@@ -11,7 +11,7 @@ akf:
   claims:
     - c: Trust metadata for skills/akf/SKILL.md
       t: 0.7
-      id: f64dabeb
+      id: ba745662
       src: unspecified
       tier: 3
       ver: false
@@ -19,16 +19,16 @@ akf:
       decay: 365
       kind: skill
       evidence:
-        - type: other
-          detail: "agent self-check: token figures match benchmark measurements; awaiting maintainer review"
-          at: "2026-12-19T16:19:47.707047+00:00"
-  id: "akf-998730160384"
+        - type: human_review
+          detail: "reviewed by @HMAKT99"
+          at: "2026-12-19T16:40:56.600758+00:00"
+  id: "akf-2e8205c113f8"
   agent: "claude-code"
-  at: "2026-12-19T16:19:47.707362+00:00"
+  at: "2026-12-19T16:40:56.601501+00:00"
   label: public
   inherit: true
   ext: false
-  hash: "sha256:6f415b61eacdea4e"
+  hash: "sha256:f480ecd5c0cfca55"
   meta:
     content_hash: "sha256:76e6e8a6ccfa944a"
   sv: "1.1"
