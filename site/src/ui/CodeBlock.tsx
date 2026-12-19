@@ -67,21 +67,22 @@ function highlightTS(code: string): string {
 }
 
 function highlightBash(code: string): string {
-  let result = code
+  const escaped = code
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
-  // Comments
-  result = result.replace(/(#.*$)/gm, '<span class="text-gray-500">$1</span>');
-  // Strings
-  result = result.replace(/("(?:[^"\\]|\\.)*")/g, '<span class="text-amber-300">$1</span>');
-  // Flags
-  result = result.replace(/(\s)(--?\w[\w-]*)/g, '$1<span class="text-sky-400">$2</span>');
-  // Commands at line start
-  result = result.replace(/^(\w[\w-]*)/gm, '<span class="text-emerald-400">$1</span>');
-
-  return result;
+  // One pass, so a later rule never re-highlights markup an earlier rule added
+  // (sequential replaces turned `# comment` into `"text-gray-500">#`).
+  const token =
+    /(^|\n)([A-Za-z_][\w-]*)|((?:^|(?<=\s))#[^\n]*)|("(?:[^"\\\n]|\\.)*")|((?<=\s)--?[A-Za-z][\w-]*)/g;
+  return escaped.replace(token, (m, nl, cmd, comment, str, flag) => {
+    if (cmd !== undefined) return `${nl}<span class="text-emerald-400">${cmd}</span>`;
+    if (comment !== undefined) return `<span class="text-gray-500">${comment}</span>`;
+    if (str !== undefined) return `<span class="text-amber-300">${str}</span>`;
+    if (flag !== undefined) return `<span class="text-sky-400">${flag}</span>`;
+    return m;
+  });
 }
 
 function highlight(code: string, language?: string): string {
