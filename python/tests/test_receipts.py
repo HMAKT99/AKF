@@ -412,3 +412,44 @@ class TestRoughEdges:
         assert not rc.hook_installed(str(repo))
         rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
         assert rc.hook_installed(str(repo))
+
+
+class TestTreeIncludesUntracked:
+    """A receipt describes the code as it was, new files included (1.7.3)."""
+
+    def test_new_untracked_file_makes_receipt_stale(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        assert rc.last_status(str(repo))[1] == 0
+        (repo / "new_module.py").write_text("x = 1\n")
+        line, code = rc.last_status(str(repo))
+        assert code == 1 and "STALE" in line
+
+    def test_gitignored_files_do_not_count(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / ".gitignore").write_text("*.log\n")
+        subprocess.run(["git", "add", ".gitignore"], cwd=repo, check=True)
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        (repo / "run.log").write_text("noise\n")
+        assert rc.last_status(str(repo))[1] == 0
+
+    def test_users_index_is_untouched(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / "staged.py").write_text("a = 1\n")
+        subprocess.run(["git", "add", "staged.py"], cwd=repo, check=True)
+        (repo / "unstaged.py").write_text("b = 2\n")
+        before = subprocess.run(["git", "status", "--porcelain"], cwd=repo,
+                                capture_output=True, text=True).stdout
+        rc.tree_hash(str(repo))
+        after = subprocess.run(["git", "status", "--porcelain"], cwd=repo,
+                               capture_output=True, text=True).stdout
+        assert before == after
+
+    def test_same_content_same_tree(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / "x.py").write_text("x = 1\n")
+        t1 = rc.tree_hash(str(repo))
+        subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.email=t@x.invalid", "-c", "user.name=t",
+                        "commit", "-qm", "c"], cwd=repo, check=True)
+        assert rc.tree_hash(str(repo)) == t1
