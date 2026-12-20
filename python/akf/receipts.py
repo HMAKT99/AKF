@@ -2,8 +2,9 @@
 
 Three jobs, all local and read-only unless told otherwise:
 
-1. Audit (``akf receipts``). Reads the Claude Code session logs for this repo
-   (``~/.claude/projects/<repo-slug>/``) and reports:
+1. Audit (``akf receipts``). Reads this repo's session logs from every
+   supported coding agent (Claude Code's ``~/.claude/projects/<repo-slug>/``;
+   the others via :mod:`akf.agent_logs`) and reports:
      - verification runs (tests, type checks, lint, builds, CI checks);
      - how many had their exit status hidden by a pipe (``| tail``, ``| grep``,
        ``|| true``) with no ``pipefail``;
@@ -290,12 +291,14 @@ class AuditReport:
     printed_failures_exit_0: List[Finding] = field(default_factory=list)
     stale_claims: List[Finding] = field(default_factory=list)
     doc_refs: List[Finding] = field(default_factory=list)
+    agents: Dict[str, int] = field(default_factory=dict)  # verification runs per agent
 
     def to_dict(self) -> dict:
         def fl(items):
             return [f.__dict__ for f in items]
         return {
             "log_dir": self.log_dir, "sessions": self.sessions,
+            "agents": dict(self.agents),
             "first": self.first, "last": self.last, "runs": self.runs,
             "masked": self.masked,
             "printed_failures_exit_0": fl(self.printed_failures_exit_0),
@@ -400,46 +403,61 @@ def _stale_claims(events: list) -> List[Finding]:
     return out
 
 
+def add_session(report: AuditReport, events: list, first: str, last: str,
+                seen: set, agent: str = "Claude Code", count: bool = True) -> int:
+    """Fold one session's events into ``report``; return the runs it added.
+
+    Every agent's reader produces the same (ts, kind, payload) events, so the
+    counting, dedupe and stale-claim logic is shared. Forked and resumed
+    sessions carry copies of earlier history: each run is counted once by its
+    tool-call id (and each claim once).
+    """
+    if count:
+        report.sessions += 1
+    if first and (not report.first or first < report.first):
+        report.first = first
+    if last and last > report.last:
+        report.last = last
+    added = 0
+    for ts, kind, p in events:
+        if kind != "run":
+            continue
+        key = ("run", agent, p.id, p.cmd) if p.id else ("run", agent, ts, p.cmd)
+        if key in seen:
+            continue
+        seen.add(key)
+        added += 1
+        report.runs += 1
+        report.masked += p.shape.masked
+        if p.result == "fail_masked":
+            report.printed_failures_exit_0.append(
+                Finding(ts, p.fail_line or "failure marker in output", p.cmd[:100]))
+    for f in _stale_claims(events):
+        key = ("claim", agent, f.ts, f.detail)
+        if key not in seen:
+            seen.add(key)
+            report.stale_claims.append(f)
+    if added:
+        report.agents[agent] = report.agents.get(agent, 0) + added
+    return added
+
+
 def audit(log_dir: Path, repo_root: Optional[str] = None,
           seen: Optional[set] = None) -> AuditReport:
-    """Audit every session log in ``log_dir`` (subagent logs included).
+    """Audit every Claude Code session log in ``log_dir`` (subagent logs included).
 
-    Forked and resumed sessions carry copies of earlier history, so each run
-    is counted once by its tool_use id (and each claim once). Pass ``seen``
-    to dedupe across several log directories.
+    Pass ``seen`` to dedupe across several log directories.
     """
     seen = set() if seen is None else seen
     report = AuditReport(log_dir=str(log_dir))
-    if not log_dir.is_dir():
-        return report
-    files = sorted(log_dir.glob("*.jsonl")) + sorted(log_dir.glob("*/subagents/**/agent-*.jsonl"))
-    for path in files:
-        if path.stat().st_size == 0:
-            continue
-        events, first, last = _session_events(path)
-        if "/subagents/" not in str(path):
-            report.sessions += 1
-        if first and (not report.first or first < report.first):
-            report.first = first
-        if last and last > report.last:
-            report.last = last
-        for ts, kind, p in events:
-            if kind != "run":
+    if log_dir.is_dir():
+        files = sorted(log_dir.glob("*.jsonl")) + sorted(log_dir.glob("*/subagents/**/agent-*.jsonl"))
+        for path in files:
+            if path.stat().st_size == 0:
                 continue
-            key = ("run", p.id, p.cmd) if p.id else ("run", ts, p.cmd)
-            if key in seen:
-                continue
-            seen.add(key)
-            report.runs += 1
-            report.masked += p.shape.masked
-            if p.result == "fail_masked":
-                report.printed_failures_exit_0.append(
-                    Finding(ts, p.fail_line or "failure marker in output", p.cmd[:100]))
-        for f in _stale_claims(events):
-            key = ("claim", f.ts, f.detail)
-            if key not in seen:
-                seen.add(key)
-                report.stale_claims.append(f)
+            events, first, last = _session_events(path)
+            add_session(report, events, first, last, seen,
+                        count="/subagents/" not in str(path))
     if repo_root:
         report.doc_refs = dead_doc_refs(repo_root)
     return report
@@ -449,31 +467,63 @@ def claude_projects_dir() -> Path:
     return Path.home() / ".claude" / "projects"
 
 
-def audit_all(base: Optional[Path] = None) -> Tuple[AuditReport, int]:
-    """Audit every project's Claude Code logs; return the merged report and
-    how many projects had verification runs. Read-only and local."""
+def _within(path: str, root: str) -> bool:
+    try:
+        p, r = os.path.realpath(path), os.path.realpath(root)
+    except (OSError, ValueError):
+        return False
+    return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
+
+
+def audit_repo(repo_root: str, include_other_agents: bool = True) -> AuditReport:
+    """This repo's sessions from every supported coding agent."""
+    from . import agent_logs
+
+    seen: set = set()
+    report = audit(default_log_dir(repo_root), repo_root=repo_root, seen=seen)
+    if include_other_agents:
+        for s in agent_logs.sessions():
+            if s.cwd and _within(s.cwd, repo_root):
+                add_session(report, s.events, s.first, s.last, seen, agent=s.agent)
+    return report
+
+
+def audit_all(base: Optional[Path] = None,
+              include_other_agents: Optional[bool] = None) -> Tuple[AuditReport, int]:
+    """Audit every project's sessions from every supported coding agent;
+    return the merged report and how many projects had verification runs.
+    Read-only and local. With ``base`` (a Claude Code projects directory),
+    only Claude Code logs are read unless ``include_other_agents`` is True."""
+    from . import agent_logs
+
+    if include_other_agents is None:
+        include_other_agents = base is None
     base = base or claude_projects_dir()
     merged = AuditReport(log_dir=str(base))
-    projects = 0
-    if not base.is_dir():
-        return merged, 0
     seen: set = set()
-    for d in sorted(p for p in base.iterdir() if p.is_dir()):
-        r = audit(d, seen=seen)
-        if r.sessions == 0 and r.runs == 0:
-            continue
-        if r.runs:
-            projects += 1
-        merged.sessions += r.sessions
-        merged.runs += r.runs
-        merged.masked += r.masked
-        merged.printed_failures_exit_0 += r.printed_failures_exit_0
-        merged.stale_claims += r.stale_claims
-        if r.first and (not merged.first or r.first < merged.first):
-            merged.first = r.first
-        if r.last and r.last > merged.last:
-            merged.last = r.last
-    return merged, projects
+    with_runs: set = set()
+    if base.is_dir():
+        for d in sorted(p for p in base.iterdir() if p.is_dir()):
+            before = merged.runs
+            r = audit(d, seen=seen)
+            merged.sessions += r.sessions
+            merged.runs += r.runs
+            merged.masked += r.masked
+            merged.printed_failures_exit_0 += r.printed_failures_exit_0
+            merged.stale_claims += r.stale_claims
+            for a, n in r.agents.items():
+                merged.agents[a] = merged.agents.get(a, 0) + n
+            if r.first and (not merged.first or r.first < merged.first):
+                merged.first = r.first
+            if r.last and r.last > merged.last:
+                merged.last = r.last
+            if merged.runs > before:
+                with_runs.add(d.name)
+    if include_other_agents:
+        for s in agent_logs.sessions():
+            if add_session(merged, s.events, s.first, s.last, seen, agent=s.agent):
+                with_runs.add(project_slug(s.cwd) if s.cwd else f"{s.agent}:{s.path}")
+    return merged, len(with_runs)
 
 
 # ---------------------------------------------------------------------------
@@ -583,7 +633,7 @@ def tree_hash(root: str) -> Optional[str]:
             pass
 
 
-def make_receipt(cmd: str, exit_code: int, shape: RunShape, result: str,
+def make_receipt(cmd: str, exit_code: Optional[int], shape: RunShape, result: str,
                  tree: Optional[str], session: Optional[str], agent: str = "claude-code") -> dict:
     """One AKF unit (Core profile) describing one verification run."""
     kind = shape.kinds[0]
@@ -600,11 +650,13 @@ def make_receipt(cmd: str, exit_code: int, shape: RunShape, result: str,
         "agent": agent,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "claims": [{
-            "c": f"{short} exited {exit_code}",
+            "c": f"{short} exited {exit_code}" if exit_code is not None
+                 else f"{short} (exit code not reported by the agent)",
             "t": 1.0,
             "evidence": [{
                 "type": ev_type,
-                "detail": f"exit={exit_code} result={result} masked={str(shape.masked).lower()}",
+                "detail": f"exit={'?' if exit_code is None else exit_code} result={result} "
+                          f"masked={str(shape.masked).lower()}",
                 "replay": {"command": cmd, "expected_exit": 0},
             }],
         }],
@@ -662,34 +714,29 @@ def handle_hook(payload: dict) -> Optional[dict]:
     context for the agent) when a run printed failures but exited 0.
     Returns None when there is nothing to say.
     """
-    if payload.get("tool_name") != "Bash":
+    from .agent_logs import normalize_hook
+
+    run = normalize_hook(payload)
+    if run is None:
         return None
-    cmd = (payload.get("tool_input") or {}).get("command", "")
+    cmd, event = run.cmd, run.event
     shape = detect_run(cmd)
     if shape is None:
         return None
-    response = payload.get("tool_response")
-    if isinstance(response, dict) and response.get("interrupted"):
-        return None
-    event = payload.get("hook_event_name", "PostToolUse")
-    if event == "PostToolUseFailure":
-        blob = json.dumps({k: payload.get(k) for k in ("error", "tool_response")})
-        m = re.search(r"Exit code (\d+)", blob)
-        exit_code = int(m.group(1)) if m else 1
+    exit_code = run.exit_code
+    if exit_code is None:
+        # The agent's hook gave no exit code. Judge a masked run by its output
+        # (a pipe makes it exit 0); otherwise record the run as unknown.
+        result, fail_line = judge_output(0, True, run.output) if shape.masked else ("unknown", None)
     else:
-        exit_code = 0
-    if isinstance(response, dict):
-        output = (response.get("stdout") or "") + "\n" + (response.get("stderr") or "")
-    else:
-        output = str(response or payload.get("error") or "")
-    result, fail_line = judge_output(exit_code, shape.masked, output)
+        result, fail_line = judge_output(exit_code, shape.masked, run.output)
 
-    cwd = payload.get("cwd") or os.getcwd()
+    cwd = run.cwd or os.getcwd()
     root = repo_root_of(cwd)
     if root:
         append_receipt(root, make_receipt(cmd, exit_code, shape, result,
-                                          tree_hash(root), payload.get("session_id")))
-    if result == "fail_masked":
+                                          tree_hash(root), run.session or None, agent=run.agent))
+    if result == "fail_masked" and run.agent in ("claude-code", "gemini-cli"):
         if shape.masked:
             why = "its exit status was hidden by a pipe"
             fix = "re-run with `set -o pipefail` or without the pipe"
@@ -833,6 +880,8 @@ def install(root: str) -> List[str]:
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     settings_path.write_text(json.dumps(settings, indent=2) + "\n")
 
+    messages += _install_other_agents(root)
+
     agents = Path(root) / "AGENTS.md"
     text = agents.read_text() if agents.exists() else ""
     if STANZA_BEGIN in text and STANZA_END in text:
@@ -859,3 +908,63 @@ __all__ = [
     "iter_findings", "judge_output", "last_line", "last_status", "make_receipt", "pr_block",
     "hook_installed", "project_slug", "read_ledger", "redact", "repo_root_of", "tree_hash",
 ]
+
+
+SUPPORTED_AGENTS = ("Claude Code, Codex, Cursor, Gemini CLI, Qwen Code, GitHub Copilot "
+                    "(VS Code and CLI), Cline, Roo Code, OpenCode, Kilo Code and Goose")
+
+
+def agents_label(report: AuditReport) -> str:
+    """'Claude Code' or 'Claude Code + Cursor' for the audit header."""
+    names = sorted(report.agents, key=lambda a: -report.agents[a]) or ["Coding agent"]
+    return " + ".join(names)
+
+
+def _merge_json(path: Path, update) -> Optional[str]:
+    """Load JSON at ``path`` (or {}), apply ``update``; write it back if changed.
+    Returns 'added', 'already installed' or None when the file isn't valid JSON."""
+    data: dict = {}
+    if path.exists():
+        try:
+            data = json.loads(path.read_text() or "{}")
+        except ValueError:
+            return None
+        if not isinstance(data, dict):
+            return None
+    before = json.dumps(data, sort_keys=True)
+    update(data)
+    if json.dumps(data, sort_keys=True) == before:
+        return "already installed"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    return "added"
+
+
+def _install_other_agents(root: str) -> List[str]:
+    """Live receipts for agents whose hook config is documented: Cursor
+    (postToolUse carries the exit code) and Gemini CLI (AfterTool). Only for
+    agents that are installed here or already configured in this repo."""
+    from . import agent_logs
+
+    out: List[str] = []
+    r = Path(root)
+    if (r / ".cursor").is_dir() or agent_logs._cursor_user_dir():
+        def cur(d):
+            d.setdefault("version", 1)
+            entries = d.setdefault("hooks", {}).setdefault("postToolUse", [])
+            if not any(HOOK_COMMAND in str(e.get("command", "")) for e in entries if isinstance(e, dict)):
+                entries.append({"command": HOOK_COMMAND})
+        res = _merge_json(r / ".cursor" / "hooks.json", cur)
+        out.append(f"cursor    postToolUse receipt hook -> .cursor/hooks.json ({res})" if res
+                   else "skipped   .cursor/hooks.json is not valid JSON; left untouched")
+    if (r / ".gemini").is_dir() or (agent_logs._home() / ".gemini").is_dir():
+        def gem(d):
+            entries = d.setdefault("hooks", {}).setdefault("AfterTool", [])
+            if not any(HOOK_COMMAND in str(h.get("command", "")) for e in entries if isinstance(e, dict)
+                       for h in e.get("hooks") or []):
+                entries.append({"matcher": "run_shell_command",
+                                "hooks": [{"type": "command", "command": HOOK_COMMAND}]})
+        res = _merge_json(r / ".gemini" / "settings.json", gem)
+        out.append(f"gemini    AfterTool receipt hook -> .gemini/settings.json ({res})" if res
+                   else "skipped   .gemini/settings.json is not valid JSON; left untouched")
+    return out

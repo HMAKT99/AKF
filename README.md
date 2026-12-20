@@ -1,5 +1,5 @@
 ---
-_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"f2347a87","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"added receipts card image to Receipts section; image file checked: PNG 1200x675","at":"2026-12-20T14:19:04.726523+00:00"}]}],"id":"akf-84f880cf5ddc","agent":"claude-code","at":"2026-12-20T14:19:04.727923+00:00","label":"public","inherit":true,"ext":false,"hash":"sha256:f8c1b5384c717f3e","meta":{"content_hash":"sha256:380abde97e0d5644"},"sv":"1.1"}'
+_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"dc54da1c","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"README receipts section lists supported agents; e2e 257/257","at":"2026-12-20T15:08:38.271896+00:00"}]}],"id":"akf-7692fc7d7595","agent":"claude-code","at":"2026-12-20T15:08:38.272220+00:00","label":"public","inherit":true,"ext":false,"hash":"sha256:45faae2d1aef62aa","meta":{"content_hash":"sha256:92ce5184ec88dc28"},"sv":"1.1"}'
 ---
 <p align="center">
   <img src="https://img.shields.io/badge/format-.akf-blue?style=for-the-badge" alt="AKF Format" />
@@ -58,7 +58,7 @@ _akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"f2
 What did your coding agent *claim*, and what did it *actually run*? One command, no setup, nothing sent anywhere:
 
 ```console
-$ pipx run akf receipts        # or: uvx akf receipts — reads this repo's Claude Code logs
+$ pipx run akf receipts        # or: uvx akf receipts — reads this repo's coding-agent logs
 Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
 
   Verification runs ............................ 120
@@ -71,7 +71,9 @@ Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
 
 `npm test | grep Tests` exits with `grep`'s status, not the tests'. Above, 15 runs printed failures but reported success. (Real output from one project; run it on yours.)
 
-Across every project you've used Claude Code in, as a card you can post (counts only: no project names or commands, nothing uploaded):
+**Works with the coding agents you already use.** It reads the history each one keeps on your machine: Claude Code, Codex, Cursor, Gemini CLI, Qwen Code, GitHub Copilot (VS Code agent mode and the Copilot CLI), Cline, Roo Code, OpenCode, Kilo Code and Goose. Aider isn't supported: its history keeps no exit codes or command output.
+
+Across every project you've used a coding agent in, as a card you can post (counts only: no project names or commands, nothing uploaded):
 
 ```bash
 pipx run akf receipts --share   # opens the card: download the PNG, post the text
@@ -82,6 +84,7 @@ Then keep honest records from now on:
 
 ```bash
 akf receipts --install   # hook records every test/type-check/lint/build run in .akf/receipts.jsonl
+                         # (Claude Code; also Cursor and Gemini CLI when they're installed)
 akf receipts --last      # pytest -q · exit 0 · pass · tree 3f2a91c (current) · 4m ago
 akf receipts --pr        # Markdown block for the PR: what ran, against which tree
 ```

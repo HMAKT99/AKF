@@ -74,7 +74,7 @@ def _load_akf_file(file: str, command: str) -> AKF:
 
 
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
-@click.version_option(version="1.7.4", prog_name="akf")
+@click.version_option(version="1.7.5", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
     """AKF — the AI native file format. Check before you trust; stamp what you verified."""
@@ -200,9 +200,9 @@ def _receipts_share(rc, logs, no_open) -> None:
     else:
         report, projects = rc.audit_all()
     if report.runs == 0:
-        click.echo("No test/build runs found in your Claude Code logs yet "
-                   f"({rc.claude_projects_dir()}).")
-        click.echo("Use Claude Code on a project for a while, then run this again.")
+        click.echo("No test/build runs found in your coding agents' local logs yet.")
+        click.echo(f"Read: {rc.SUPPORTED_AGENTS}.")
+        click.echo("Use one of them on a project for a while, then run this again.")
         raise SystemExit(2)
     st = card.card_stats(report, projects)
     out = Path(tempfile.gettempdir()) / "akf-receipts-card.html"
@@ -223,17 +223,18 @@ def _receipts_share(rc, logs, no_open) -> None:
 @click.option("--pr", "pr", is_flag=True, help="Markdown receipts block for a pull request")
 @click.option("--install", "do_install", is_flag=True, help="Install the receipt hook and AGENTS.md stanza")
 @click.option("--logs", "logs", type=click.Path(), default=None,
-              help="Session log directory (default: Claude Code's logs for this repo)")
+              help="A Claude Code session log directory to audit instead")
 @click.option("--json", "as_json", is_flag=True, help="Output the audit as JSON")
 @click.option("--all", "all_projects", is_flag=True,
-              help="Audit every project's Claude Code logs, not just this repo")
+              help="Audit every project, not just this repo")
 @click.option("--share", is_flag=True,
               help="Shareable card (PNG + post text) from all your projects' logs")
 @click.option("--no-open", is_flag=True, help="With --share: write the card, don't open a browser")
 def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects, share, no_open) -> None:
     """What your coding agent claimed vs what it actually ran.
 
-    With no options: audit this repo's Claude Code session logs (read-only,
+    With no options: audit this repo's sessions from every supported coding
+    agent (Claude Code, Codex, Cursor, Gemini CLI, Qwen Code and more; read-only,
     local). Reports verification runs whose exit status was hidden by a pipe,
     runs that printed failures but exited 0, a preview of "tests pass" claims
     made after code changed, and agent-doc paths that were deleted.
@@ -282,7 +283,7 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects
         log_dir = rc.claude_projects_dir()
     else:
         log_dir = Path(logs) if logs else rc.default_log_dir(root)
-        report = rc.audit(log_dir, repo_root=root)
+        report = rc.audit(log_dir, repo_root=root) if logs else rc.audit_repo(root)
 
     if as_json:
         click.echo(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
@@ -300,12 +301,13 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects
         return
 
     if report.sessions == 0 and report.runs == 0:
-        click.echo(f"No Claude Code session logs found in {log_dir}")
-        click.echo("Run this inside a repo you have used Claude Code in, or pass --logs DIR.")
+        click.echo("No coding agent session logs found for this repo.")
+        click.echo(f"Read: {rc.SUPPORTED_AGENTS}.")
+        click.echo("Run this inside a repo you have used one of them in, or try --all.")
     else:
         pct = f" ({100 * report.masked // report.runs}%)" if report.runs else ""
         scope = f"all projects ({projects})" if projects else "this repo"
-        click.secho(f"Claude Code logs for {scope}: {report.sessions} sessions, "
+        click.secho(f"{rc.agents_label(report)} logs for {scope}: {report.sessions} sessions, "
                     f"{report.first[:10]} → {report.last[:10]}", bold=True)
         click.echo()
         click.echo(f"  Verification runs ............................ {report.runs}")

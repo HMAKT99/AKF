@@ -1,7 +1,7 @@
 {
   "name": "akf",
   "description": "Receipts for agent work: records every test, type-check, lint and build run Claude Code makes (written by a hook, not the model), warns when a run printed failures but exited 0, and checks trust before building on existing work.",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "author": { "name": "HMAKT99" },
   "homepage": "https://akf.dev",
   "repository": "https://github.com/HMAKT99/AKF",

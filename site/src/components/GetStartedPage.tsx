@@ -54,7 +54,7 @@ const personaTabs: PersonaTab[] = [
       </svg>
     ),
     pain: '"My agent said the tests pass. Did it actually run them?"',
-    snippet: `# Audit this repo's Claude Code logs (read-only, nothing uploaded)
+    snippet: `# Audit this repo's coding-agent logs: Claude Code, Codex, Cursor, Gemini, Copilot... (read-only, nothing uploaded)
 pipx run akf receipts
 
 # Record every test/type-check/build run from now on
