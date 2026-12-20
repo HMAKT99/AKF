@@ -1,5 +1,5 @@
 ---
-_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"dc54da1c","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"README receipts section lists supported agents; e2e 257/257","at":"2026-12-20T15:08:38.271896+00:00"}]}],"id":"akf-7692fc7d7595","agent":"claude-code","at":"2026-12-20T15:08:38.272220+00:00","label":"public","inherit":true,"ext":false,"hash":"sha256:45faae2d1aef62aa","meta":{"content_hash":"sha256:92ce5184ec88dc28"},"sv":"1.1"}'
+_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"ccd9fc8a","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"supported-agent list matches akf.receipts.SUPPORTED_AGENTS; e2e passed","at":"2026-12-20T15:50:57.501064+00:00"}]}],"id":"akf-96ef7932cc96","agent":"claude-code","at":"2026-12-20T15:50:57.501403+00:00","label":"public","inherit":true,"ext":false,"hash":"sha256:6466abcf4794c642","meta":{"content_hash":"sha256:2adcaaf4cfa15b5c"},"sv":"1.1"}'
 ---
 <p align="center">
   <img src="https://img.shields.io/badge/format-.akf-blue?style=for-the-badge" alt="AKF Format" />
@@ -71,7 +71,7 @@ Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
 
 `npm test | grep Tests` exits with `grep`'s status, not the tests'. Above, 15 runs printed failures but reported success. (Real output from one project; run it on yours.)
 
-**Works with the coding agents you already use.** It reads the history each one keeps on your machine: Claude Code, Codex, Cursor, Gemini CLI, Qwen Code, GitHub Copilot (VS Code agent mode and the Copilot CLI), Cline, Roo Code, OpenCode, Kilo Code and Goose. Aider isn't supported: its history keeps no exit codes or command output.
+**Works with the coding agents you already use.** It reads the history each one keeps on your machine: Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Qwen Code, Kimi CLI, Kimi Code, iFlow CLI, Qoder, CodeBuddy, TRAE CLI, Kiro, GitHub Copilot (VS Code agent mode and the Copilot CLI), Cline, Roo Code, Kilo Code, OpenCode, Crush, Zed, Factory Droid, Auggie, Continue, Amp (local threads) and Goose. The model doesn't matter: sessions running DeepSeek, GLM, Kimi, Qwen or MiniMax inside any of these are audited the same way. Not supported: Aider (its history keeps no exit codes or command output), and the Trae and Windsurf IDEs (their agent history isn't stored in a readable form).
 
 Across every project you've used a coding agent in, as a card you can post (counts only: no project names or commands, nothing uploaded):
 
