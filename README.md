@@ -1,5 +1,28 @@
 ---
-_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"1979cbeb","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"updated certify and github action references","at":"2026-03-18T04:21:48.869226+00:00"}]}],"id":"akf-c33254656fc5","agent":"claude-code","at":"2026-03-18T04:21:48.870623+00:00","label":"public","inherit":true,"ext":false,"sv":"1.1"}'
+akf:
+  v: "1.0"
+  claims:
+    - c: Trust metadata for README.md
+      t: 0.7
+      id: f2347a87
+      src: unspecified
+      tier: 5
+      ver: false
+      ai: true
+      evidence:
+        - type: other
+          detail: "added receipts card image to Receipts section; image file checked: PNG 1200x675"
+          at: "2026-12-20T14:19:04.726523+00:00"
+  id: "akf-84f880cf5ddc"
+  agent: "claude-code"
+  at: "2026-12-20T14:19:04.727923+00:00"
+  label: public
+  inherit: true
+  ext: false
+  hash: "sha256:f8c1b5384c717f3e"
+  meta:
+    content_hash: "sha256:380abde97e0d5644"
+  sv: "1.1"
 ---
 <p align="center">
   <img src="https://img.shields.io/badge/format-.akf-blue?style=for-the-badge" alt="AKF Format" />
@@ -49,6 +72,11 @@ _akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"19
 ---
 
 ## Receipts
+
+<p align="center">
+  <img src="docs/images/receipts-card.png" alt="My Claude Code audit: 1,350 test and build runs, 92% hid their own exit code, 225 printed failures but exited 0" width="700" />
+  <br/><sub>The maker's own audit across 10 projects. Make yours with <code>pipx run akf receipts --share</code>.</sub>
+</p>
 
 What did your coding agent *claim*, and what did it *actually run*? One command, no setup, nothing sent anywhere:
 
