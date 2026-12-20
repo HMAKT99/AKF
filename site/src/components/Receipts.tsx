@@ -11,7 +11,8 @@ Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
     the last passing run (preview, check each) .. 0
   Agent-doc paths deleted from the repo ......... 0`;
 
-const KEEP = `akf receipts --install   # hook records every test/type-check/lint/build run
+const KEEP = `akf receipts --share     # your numbers across all projects, as a card to post
+akf receipts --install   # hook records every test/type-check/lint/build run
 akf receipts --last      # pytest -q · exit 0 · pass · tree 3f2a91c (current) · 4m ago
 akf receipts --pr        # Markdown block for the PR: what ran, against which tree`;
 

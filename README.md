@@ -66,6 +66,13 @@ Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
 
 `npm test | grep Tests` exits with `grep`'s status, not the tests'. Above, 15 runs printed failures but reported success. (Real output from one project; run it on yours.)
 
+Across every project you've used Claude Code in, as a card you can post (counts only: no project names or commands, nothing uploaded):
+
+```bash
+pipx run akf receipts --share   # opens the card: download the PNG, post the text
+akf receipts --all              # the same audit as a table, all projects
+```
+
 Then keep honest records from now on:
 
 ```bash

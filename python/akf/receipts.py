@@ -269,6 +269,7 @@ class Run:
     shape: RunShape
     result: str = "unknown"
     fail_line: Optional[str] = None
+    id: str = ""  # the tool_use id: the same run appears in forked sessions
 
 
 @dataclass
@@ -355,7 +356,7 @@ def _session_events(path: Path) -> Tuple[list, str, str]:
                     elif name == "Bash":
                         shape = detect_run(inp.get("command", ""))
                         if shape:
-                            run = Run(ts, inp.get("command", ""), shape)
+                            run = Run(ts, inp.get("command", ""), shape, id=b.get("id") or "")
                             pending[b.get("id")] = run
                             events.append((ts, "run", run))
                 elif etype == "user" and bt == "tool_result":
@@ -399,8 +400,15 @@ def _stale_claims(events: list) -> List[Finding]:
     return out
 
 
-def audit(log_dir: Path, repo_root: Optional[str] = None) -> AuditReport:
-    """Audit every session log in ``log_dir`` (subagent logs included)."""
+def audit(log_dir: Path, repo_root: Optional[str] = None,
+          seen: Optional[set] = None) -> AuditReport:
+    """Audit every session log in ``log_dir`` (subagent logs included).
+
+    Forked and resumed sessions carry copies of earlier history, so each run
+    is counted once by its tool_use id (and each claim once). Pass ``seen``
+    to dedupe across several log directories.
+    """
+    seen = set() if seen is None else seen
     report = AuditReport(log_dir=str(log_dir))
     if not log_dir.is_dir():
         return report
@@ -418,15 +426,54 @@ def audit(log_dir: Path, repo_root: Optional[str] = None) -> AuditReport:
         for ts, kind, p in events:
             if kind != "run":
                 continue
+            key = ("run", p.id, p.cmd) if p.id else ("run", ts, p.cmd)
+            if key in seen:
+                continue
+            seen.add(key)
             report.runs += 1
             report.masked += p.shape.masked
             if p.result == "fail_masked":
                 report.printed_failures_exit_0.append(
                     Finding(ts, p.fail_line or "failure marker in output", p.cmd[:100]))
-        report.stale_claims += _stale_claims(events)
+        for f in _stale_claims(events):
+            key = ("claim", f.ts, f.detail)
+            if key not in seen:
+                seen.add(key)
+                report.stale_claims.append(f)
     if repo_root:
         report.doc_refs = dead_doc_refs(repo_root)
     return report
+
+
+def claude_projects_dir() -> Path:
+    return Path.home() / ".claude" / "projects"
+
+
+def audit_all(base: Optional[Path] = None) -> Tuple[AuditReport, int]:
+    """Audit every project's Claude Code logs; return the merged report and
+    how many projects had verification runs. Read-only and local."""
+    base = base or claude_projects_dir()
+    merged = AuditReport(log_dir=str(base))
+    projects = 0
+    if not base.is_dir():
+        return merged, 0
+    seen: set = set()
+    for d in sorted(p for p in base.iterdir() if p.is_dir()):
+        r = audit(d, seen=seen)
+        if r.sessions == 0 and r.runs == 0:
+            continue
+        if r.runs:
+            projects += 1
+        merged.sessions += r.sessions
+        merged.runs += r.runs
+        merged.masked += r.masked
+        merged.printed_failures_exit_0 += r.printed_failures_exit_0
+        merged.stale_claims += r.stale_claims
+        if r.first and (not merged.first or r.first < merged.first):
+            merged.first = r.first
+        if r.last and r.last > merged.last:
+            merged.last = r.last
+    return merged, projects
 
 
 # ---------------------------------------------------------------------------
