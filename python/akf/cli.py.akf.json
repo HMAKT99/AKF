@@ -3,56 +3,46 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "cli.py",
-  "generated_at": "2026-12-19T18:00:11.710513+00:00",
+  "generated_at": "2026-12-20T15:08:37.918429+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for python/akf/cli.py",
       "t": 0.7,
-      "id": "cba8dabe",
+      "id": "71b78e42",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
       "ai": true,
       "evidence": [
         {
-          "type": "test_pass",
-          "detail": "2107 tests passed (full suite, all extras); CLI end-to-end 251/251 passed",
-          "at": "2026-12-19T18:00:11.685736+00:00"
-        },
-        {
           "type": "other",
-          "detail": "replayable: python -m pytest -q",
-          "at": "2026-12-19T18:00:11.710432+00:00",
-          "replay": {
-            "command": "python -m pytest -q",
-            "expected_exit": 0,
-            "input_hash": "sha256:18969e54d5944f6d"
-          }
+          "detail": "python suite 2153 passed, 2 skipped; e2e 257/257; readers checked on real Cursor logs",
+          "at": "2026-12-20T15:08:37.887674+00:00"
         }
       ]
     }
   ],
-  "id": "akf-1a2fea66aaa6",
+  "id": "akf-f8c28059c292",
   "agent": "claude-code",
-  "at": "2026-12-19T18:00:11.686073+00:00",
+  "at": "2026-12-20T15:08:37.888004+00:00",
   "label": "internal",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:8f747ea62b56adc3",
+  "hash": "sha256:c6b3356c02292930",
   "meta": {
-    "content_hash": "sha256:8f747ea62b56adc3",
+    "content_hash": "sha256:c6b3356c02292930",
     "deps": {
       "core.py": "sha256:036dba5ba7954234",
       "models.py": "sha256:c2c74d7d71039ac5",
       "provenance.py": "sha256:5db0a3edfc8da797",
       "trust.py": "sha256:8d5093faf85da524",
-      "__init__.py": "sha256:9e23c1d4d0fe4e60",
+      "__init__.py": "sha256:f3b5a977797d71f0",
       "check.py": "sha256:fee2e963dcd8029e",
       "verify.py": "sha256:64528a49fa9db7f4",
       "transform.py": "sha256:f1341c1bb9e9ce63",
       "report.py": "sha256:ddcebfcc65b885c5",
-      "compliance.py": "sha256:95bea6cbbd6d1679",
+      "compliance.py": "sha256:63603f858eb41181",
       "streaming.py": "sha256:72dd0072f396731e",
       "security.py": "sha256:e0c0558bcada1ebd",
       "knowledge_base.py": "sha256:da4997ad10388502",
@@ -61,15 +51,15 @@
       "_auto.py": "sha256:b50b73bfa0f9c2f5",
       "shell_hook.py": "sha256:614ab7e0b96d80cd",
       "watch.py": "sha256:1b358fb5a4a13c38",
-      "certify.py": "sha256:fec6a795127d3a8d",
+      "certify.py": "sha256:35dd3f8c8e93b00b",
       "agent_card.py": "sha256:af78879ccb227382",
       "a2a_bridge.py": "sha256:e83a62133e084ec6",
       "git_ops.py": "sha256:2cf5cb8bce647f19",
-      "receipts.py": "sha256:ed71f4c31b00a885",
+      "receipts.py": "sha256:9725ebeca5b6953d",
       "presets.py": "sha256:7b3541f0b7c3e31a",
       "daemon.py": "sha256:55d896e12d059d1f"
     }
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:8f747ea62b56adc35984598bda81d1f90cedb302918d0a47f207b5e3125bb110"
+  "integrity_hash": "sha256:c6b3356c0229293010893237f0d6d6a17d69941934b5fb8e4fda0de7ade28951"
 }

@@ -4,7 +4,7 @@
 
 ## Receipts (start here)
 
-`akf receipts` shows what a coding agent claimed against what it actually ran, from the Claude Code logs already on the machine. It needs no setup, and nothing is uploaded.
+`akf receipts` shows what a coding agent claimed against what it actually ran, from the logs coding agents already keep on the machine (Claude Code, Codex, Cursor, Gemini CLI, Qwen Code, GitHub Copilot, Cline, Roo Code, OpenCode, Kilo Code, Goose). It needs no setup, and nothing is uploaded.
 
 ```
 pipx run akf receipts            # audit: runs, hidden exit codes, failures that exited 0

@@ -33,14 +33,21 @@ def card_stats(report, projects: int) -> Dict[str, object]:
         "sessions": report.sessions,
         "projects": projects,
         "days": days,
+        "agents": sorted(getattr(report, "agents", {}) or {},
+                         key=lambda a: -report.agents[a]),
     }
+
+
+def _who(st: Dict[str, object]) -> str:
+    agents = st.get("agents") or []
+    return "my AI coding agents" if len(agents) > 1 else "my AI coding agent"
 
 
 def share_text(st: Dict[str, object]) -> str:
     proj = st["projects"]
     scope = f"across {proj} project{'s' if proj != 1 else ''}" if proj else "in my sessions"
     return (
-        f"I audited my AI coding agent {scope}:\n\n"
+        f"I audited {_who(st)} {scope}:\n\n"
         f"{st['runs']:,} test/build runs\n"
         f"{st['masked_pct']}% hid their own exit code\n"
         f"{st['failed_exit0']:,} printed failures but exited 0\n\n"
@@ -70,7 +77,7 @@ _PAGE = """<!DOCTYPE html>
  <a class="btn primary" id="dl" download="my-agent-receipts.png">Download PNG</a>
  <a class="btn ghost" href="__INTENT__" target="_blank" rel="noopener">Post on X</a>
 </div>
-<p>Download the image first, then attach it to your post. Made locally from your Claude Code logs. Nothing was uploaded, and the card shows only counts: no project names, no commands.</p>
+<p>Download the image first, then attach it to your post. Made locally from your coding agents' logs. Nothing was uploaded, and the card shows only counts: no project names, no commands.</p>
 <pre>__TEXT__</pre>
 <script>
 const S = __STATS__;
@@ -82,7 +89,7 @@ const bg = g.createLinearGradient(0, 0, W, H);
 bg.addColorStop(0, '#0e1118'); bg.addColorStop(1, '#151a26');
 g.fillStyle = bg; g.fillRect(0, 0, W, H);
 g.fillStyle = '#8b92a1'; g.font = '600 22px ' + F;
-g.fillText('MY AI CODING AGENT · ' + S.projects + (S.projects === 1 ? ' PROJECT' : ' PROJECTS') + ' · ' + S.sessions + ' SESSIONS', 72, 92);
+g.fillText((S.agents && S.agents.length > 1 ? 'MY AI CODING AGENTS · ' : 'MY AI CODING AGENT · ') + S.projects + (S.projects === 1 ? ' PROJECT' : ' PROJECTS') + ' · ' + S.sessions + ' SESSIONS', 72, 92);
 g.fillStyle = '#e7e9ee'; g.font = '700 46px ' + F;
 g.fillText(S.runs.toLocaleString() + ' test & build runs, audited', 72, 156);
 function stat(x, big, color, l1, l2) {
