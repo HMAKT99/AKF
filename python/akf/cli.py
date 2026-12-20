@@ -74,7 +74,7 @@ def _load_akf_file(file: str, command: str) -> AKF:
 
 
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
-@click.version_option(version="1.7.3", prog_name="akf")
+@click.version_option(version="1.7.4", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
     """AKF — the AI native file format. Check before you trust; stamp what you verified."""
@@ -189,6 +189,32 @@ def hook_receipt() -> None:
         pass
 
 
+def _receipts_share(rc, logs, no_open) -> None:
+    """Write the shareable receipts card and open it."""
+    import tempfile
+    import webbrowser
+    from . import receipts_card as card
+
+    if logs:
+        report, projects = rc.audit(Path(logs)), 1
+    else:
+        report, projects = rc.audit_all()
+    if report.runs == 0:
+        click.echo("No test/build runs found in your Claude Code logs yet "
+                   f"({rc.claude_projects_dir()}).")
+        click.echo("Use Claude Code on a project for a while, then run this again.")
+        raise SystemExit(2)
+    st = card.card_stats(report, projects)
+    out = Path(tempfile.gettempdir()) / "akf-receipts-card.html"
+    out.write_text(card.render_html(st), encoding="utf-8")
+    click.echo(card.share_text(st))
+    click.echo()
+    click.secho(f"Card: {out}", bold=True)
+    click.echo("Counts only: no project names or commands. Nothing was uploaded.")
+    if not no_open:
+        webbrowser.open(out.as_uri())
+
+
 @main.command("receipts")
 @click.option("--show", type=click.Choice(["masked", "stale", "docs"]), default=None,
               help="List the evidence behind one line of the audit")
@@ -199,7 +225,12 @@ def hook_receipt() -> None:
 @click.option("--logs", "logs", type=click.Path(), default=None,
               help="Session log directory (default: Claude Code's logs for this repo)")
 @click.option("--json", "as_json", is_flag=True, help="Output the audit as JSON")
-def receipts_cmd(show, last_, match, pr, do_install, logs, as_json) -> None:
+@click.option("--all", "all_projects", is_flag=True,
+              help="Audit every project's Claude Code logs, not just this repo")
+@click.option("--share", is_flag=True,
+              help="Shareable card (PNG + post text) from all your projects' logs")
+@click.option("--no-open", is_flag=True, help="With --share: write the card, don't open a browser")
+def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects, share, no_open) -> None:
     """What your coding agent claimed vs what it actually ran.
 
     With no options: audit this repo's Claude Code session logs (read-only,
@@ -241,8 +272,17 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json) -> None:
         click.echo(block)
         return
 
-    log_dir = Path(logs) if logs else rc.default_log_dir(root)
-    report = rc.audit(log_dir, repo_root=root)
+    if share:
+        _receipts_share(rc, logs, no_open)
+        return
+
+    projects = 0
+    if all_projects and not logs:
+        report, projects = rc.audit_all()
+        log_dir = rc.claude_projects_dir()
+    else:
+        log_dir = Path(logs) if logs else rc.default_log_dir(root)
+        report = rc.audit(log_dir, repo_root=root)
 
     if as_json:
         click.echo(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
@@ -264,7 +304,8 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json) -> None:
         click.echo("Run this inside a repo you have used Claude Code in, or pass --logs DIR.")
     else:
         pct = f" ({100 * report.masked // report.runs}%)" if report.runs else ""
-        click.secho(f"Claude Code logs for this repo: {report.sessions} sessions, "
+        scope = f"all projects ({projects})" if projects else "this repo"
+        click.secho(f"Claude Code logs for {scope}: {report.sessions} sessions, "
                     f"{report.first[:10]} → {report.last[:10]}", bold=True)
         click.echo()
         click.echo(f"  Verification runs ............................ {report.runs}")

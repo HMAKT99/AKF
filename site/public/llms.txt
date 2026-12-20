@@ -8,6 +8,7 @@
 
 ```
 pipx run akf receipts            # audit: runs, hidden exit codes, failures that exited 0
+pipx run akf receipts --share    # same audit across all projects, as a shareable card (counts only, local)
 akf receipts --show masked       # each finding, with the failing output line
 akf receipts --install           # hook writes an AKF receipt for every test/type-check/lint/build run
 akf receipts --last              # latest run: exit code, and whether its git tree is still current (exit 0 = yes)
