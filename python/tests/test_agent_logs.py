@@ -362,3 +362,246 @@ def test_install_skips_agents_that_are_absent(tmp_path):
     msgs = rc.install(str(repo))
     assert not any(m.startswith(("cursor", "gemini")) for m in msgs)
     assert not (repo / ".cursor").exists()
+
+
+# --- Antigravity, Kiro, TRAE CLI, Qoder, CodeBuddy ------------------------------
+
+def test_antigravity_brain_transcript(_isolated_agent_homes):
+    root = _isolated_agent_homes / ".gemini/antigravity"
+    t = root / "brain/conv1/.system_generated/logs/transcript.jsonl"
+    _w(t, _jl(
+        {"step_index": 1, "source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "run tests",
+         "created_at": "2026-12-20T10:00:00Z"},
+        {"step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": "2026-12-20T10:00:01Z",
+         "tool_calls": [{"name": "run_command", "args": {"CommandLine": "npm test", "Cwd": "/repo/ag"}}]},
+        {"step_index": 3, "source": "MODEL", "type": "GENERIC", "created_at": "2026-12-20T10:00:04Z",
+         "content": "Command exited with code 1.\n\nCommand output:\n1 failing"},
+        {"step_index": 4, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": "2026-12-20T10:00:05Z",
+         "tool_calls": [{"name": "run_command", "args": {"CommandLine": "npm test | tail -5"}}]},
+        {"step_index": 5, "source": "MODEL", "type": "GENERIC", "created_at": "2026-12-20T10:00:07Z",
+         "content": "Command exited with code 0.\n\nCommand output:\n2 failed"},
+    ))
+    runs = _runs("Antigravity")
+    assert [(p.cmd, p.result) for _, p in runs] == [("npm test", "fail"), ("npm test | tail -5", "fail_masked")]
+    assert runs[0][0].cwd == "/repo/ag"
+
+
+def test_kiro_v2_session(_isolated_agent_homes):
+    d = _isolated_agent_homes / ".kiro/sessions/h1/sess_1"
+    _w(d / "session.json", json.dumps({"workspacePaths": ["/repo/kiro"]}))
+    _w(d / "messages.jsonl", _jl(
+        {"id": "1", "timestamp": "2026-12-20T10:00:00Z",
+         "payload": {"type": "tool_call", "toolName": "executeBash", "toolCallId": "k1",
+                     "input": {"command": "cargo test"}}},
+        {"id": "2", "timestamp": "2026-12-20T10:00:03Z",
+         "payload": {"type": "tool_result", "toolCallId": "k1",
+                     "content": '{"exit_status": "101", "stdout": "test failed"}'}},
+    ))
+    (s, p), = _runs("Kiro")
+    assert p.result == "fail" and s.cwd == "/repo/kiro"
+
+
+def test_trae_cli_codex_format(_isolated_agent_homes):
+    _w(_isolated_agent_homes / ".trae/cli/sessions/2026/12/20/a.jsonl", _jl(
+        {"timestamp": "2026-12-20T10:00:00Z", "type": "session_meta", "payload": {"cwd": "/repo/trae"}},
+        {"timestamp": "2026-12-20T10:00:01Z", "type": "history_mutation", "payload": {"items": [
+            {"type": "custom_tool_call", "name": "exec", "call_id": "x", "input": json.dumps({"cmd": "go test ./..."})},
+            {"type": "custom_tool_call_output", "call_id": "x", "output": "Exit code: 1\nOutput:\nFAIL"}]}},
+    ))
+    (s, p), = _runs("TRAE CLI")
+    assert (p.cmd, p.result, s.cwd) == ("go test ./...", "fail", "/repo/trae")
+
+
+def test_qoder_uses_claude_format(_isolated_agent_homes):
+    _w(_isolated_agent_homes / ".qoder/projects/-repo-q/s.jsonl", _jl(
+        {"type": "assistant", "timestamp": "2026-12-20T10:00:00Z", "cwd": "/repo/q",
+         "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash",
+                                  "input": {"command": "pytest | tail -2"}}]}},
+        {"type": "user", "timestamp": "2026-12-20T10:00:02Z",
+         "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "1 failed"}]}},
+    ))
+    (s, p), = _runs("Qoder")
+    assert p.result == "fail_masked" and s.cwd == "/repo/q"
+
+
+def test_codebuddy_items(_isolated_agent_homes):
+    _w(_isolated_agent_homes / ".codebuddy/projects/p/s.jsonl", _jl(
+        {"id": "c1", "type": "function_call", "name": "Bash", "callId": "call-1", "cwd": "/repo/cb",
+         "arguments": json.dumps({"command": "make test"}), "timestamp": 1766224800000},
+        {"type": "function_call_result", "callId": "call-1", "output": "ok",
+         "providerData": {"toolResult": {"exitCode": 2}}, "timestamp": 1766224801000},
+    ))
+    (s, p), = _runs("CodeBuddy")
+    assert (p.result, s.cwd) == ("fail", "/repo/cb")
+
+
+def test_hooks_antigravity_and_codebuddy():
+    n = al.normalize_hook
+    ag = n({"hookEventName": "PostToolUse", "conversationId": "c", "workspacePaths": ["/w"],
+            "toolCall": {"id": "1", "name": "run_command", "args": {"CommandLine": "npm test"}},
+            "result": "Command exited with code 1.\n\nCommand output:\nfail"})
+    assert (ag.agent, ag.cmd, ag.exit_code, ag.cwd) == ("antigravity", "npm test", 1, "/w")
+    cb = n({"hook_event_name": "PostToolUse", "tool_name": "execute_command", "cwd": "/c",
+            "tool_input": {"command": "pytest"}, "tool_response": {"exitCode": 0, "stdout": "ok", "stderr": ""}})
+    assert (cb.agent, cb.exit_code) == ("codebuddy", 0)
+
+
+# --- Kimi CLI, Kimi Code, iFlow, Crush, Zed --------------------------------------
+
+def test_kimi_cli_context(_isolated_agent_homes):
+    import hashlib
+    h = _isolated_agent_homes / ".kimi"
+    _w(h / "kimi.json", json.dumps({"work_dirs": [{"path": "/repo/kimi", "kaos": "local"}]}))
+    md5 = hashlib.md5(b"/repo/kimi").hexdigest()
+    _w(h / f"sessions/{md5}/s1/context.jsonl", _jl(
+        {"role": "_system_prompt", "content": "x"},
+        {"role": "assistant", "content": [{"type": "text", "text": "running"}],
+         "tool_calls": [{"type": "function", "id": "a", "function": {"name": "Shell", "arguments": json.dumps({"command": "pytest"})}}]},
+        {"role": "tool", "tool_call_id": "a", "content": [
+            {"type": "text", "text": "<system>ERROR: Command failed with exit code: 1.</system>"},
+            {"type": "text", "text": "1 failed"}]},
+        {"role": "assistant", "tool_calls": [{"type": "function", "id": "b", "function": {"name": "Shell", "arguments": json.dumps({"command": "pytest -x"})}}]},
+        {"role": "tool", "tool_call_id": "b", "content": [{"type": "text", "text": "3 passed"}]},
+    ))
+    runs = _runs("Kimi CLI")
+    assert [p.result for _, p in runs] == ["fail", "pass"] and runs[0][0].cwd == "/repo/kimi"
+
+
+def test_kimi_code_wire(_isolated_agent_homes):
+    root = _isolated_agent_homes / ".kimi-code"
+    sd = root / "sessions/wd_repo_abc/s1"
+    _w(root / "session_index.jsonl", _jl({"sessionId": "s1", "sessionDir": str(sd), "workDir": "/repo/kc"}))
+    _w(sd / "agents/main/wire.jsonl", _jl(
+        {"type": "context.append_message", "time": 1766224800000, "message": {
+            "role": "assistant", "content": "", "toolCalls": [{"id": "t", "name": "Bash", "arguments": json.dumps({"command": "npm test"})}]}},
+        {"type": "context.append_message", "time": 1766224801000, "message": {
+            "role": "tool", "toolCallId": "t", "isError": True,
+            "content": [{"type": "text", "text": "<system>ERROR: Command failed with exit code: 2.</system>"}]}},
+    ))
+    (s, p), = _runs("Kimi Code")
+    assert (p.result, s.cwd) == ("fail", "/repo/kc")
+
+
+def test_iflow_session(_isolated_agent_homes):
+    _w(_isolated_agent_homes / ".iflow/projects/-repo-if/s.jsonl", _jl(
+        {"type": "assistant", "timestamp": "2026-12-20T10:00:00Z", "cwd": "/repo/if", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "c", "name": "run_shell_command", "input": {"command": "go test ./... | tail -3"}}]}},
+        {"type": "user", "timestamp": "2026-12-20T10:00:02Z", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "c", "content": {"callId": "c", "responseParts": {"functionResponse": {
+                "id": "c", "name": "run_shell_command", "response": {"output":
+                    "Command: go test ./... | tail -3\nDirectory: (root)\nStdout: --- FAIL: TestX\nFAIL\nStderr: (empty)\nError: (none)\nExit Code: 0"}}}}}]}},
+    ))
+    (s, p), = _runs("iFlow CLI")
+    assert (p.result, s.cwd) == ("fail_masked", "/repo/if")
+
+
+def test_crush_project_db(_isolated_agent_homes, monkeypatch):
+    import sqlite3
+    proj = _isolated_agent_homes / "proj"
+    db = proj / ".crush/crush.db"
+    db.parent.mkdir(parents=True)
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE messages (id TEXT, session_id TEXT, role TEXT, parts TEXT, created_at INTEGER)")
+    con.execute("INSERT INTO messages VALUES ('1','s','assistant',?,1766224800)", (json.dumps([
+        {"type": "tool_call", "data": {"id": "b1", "name": "bash", "input": json.dumps({"command": "cargo test"})}}]),))
+    con.execute("INSERT INTO messages VALUES ('2','s','tool',?,1766224803)", (json.dumps([
+        {"type": "tool_result", "data": {"tool_call_id": "b1", "name": "bash", "is_error": False,
+                                         "content": "test result: FAILED\n\nExit code 101\n\n<cwd>/p</cwd>"}}]),))
+    con.commit(); con.close()
+    monkeypatch.setattr(al, "_crush_dbs", lambda: [(db, str(proj))])
+    (s, p), = _runs("Crush")
+    assert (p.cmd, p.result, s.cwd) == ("cargo test", "fail", str(proj))
+
+
+def test_zed_threads_db(_isolated_agent_homes, monkeypatch):
+    import sqlite3
+    d = _isolated_agent_homes / "zed"
+    (d / "threads").mkdir(parents=True)
+    thread = {"version": "0.3.0", "messages": [{"Agent": {
+        "content": [{"ToolUse": {"id": "u1", "name": "terminal", "input": {"command": "pytest", "cd": "."}}},
+                    {"ToolUse": {"id": "u2", "name": "terminal", "input": {"command": "pytest | tail -1"}}}],
+        "tool_results": {
+            "u1": {"tool_use_id": "u1", "tool_name": "terminal", "is_error": False,
+                   "content": {"Text": 'Command "pytest" failed with exit code 1.\n\n```\n1 failed\n```'}},
+            "u2": {"tool_use_id": "u2", "tool_name": "terminal", "is_error": False,
+                   "content": {"Text": "```\n1 failed\n```"}}}}}]}
+    con = sqlite3.connect(d / "threads/threads.db")
+    con.execute("CREATE TABLE threads (id TEXT, updated_at TEXT, data_type TEXT, data BLOB, folder_paths TEXT)")
+    con.execute("INSERT INTO threads VALUES ('t','2026-12-20T10:00:00Z','json',?, '/repo/zed')",
+                (json.dumps(thread).encode(),))
+    con.commit(); con.close()
+    monkeypatch.setattr(al, "_zed_data_dirs", lambda: [d])
+    runs = _runs("Zed")
+    assert [p.result for _, p in runs] == ["fail", "fail_masked"] and runs[0][0].cwd == "/repo/zed"
+
+
+def test_hooks_kimi_and_crush():
+    n = al.normalize_hook
+    k = n({"hook_event_name": "PostToolUse", "session_id": "s", "cwd": "/k", "tool_name": "Shell",
+           "tool_input": {"command": "pytest"}, "tool_call_id": "x",
+           "tool_output": "ToolError(message='Command failed with exit code: 1.', output='1 failed')"})
+    assert (k.agent, k.exit_code) == ("kimi-cli", 1)
+    c = n({"event": "PostToolUse", "hook_event_name": "PostToolUse", "cwd": "/c", "tool_name": "bash",
+           "tool_input": {"command": "go test"}, "tool_response": "ok"})
+    assert (c.agent, c.exit_code) == ("crush", 0)
+
+
+# --- Factory Droid, Auggie, Continue, Amp ----------------------------------------
+
+def test_droid_session(_isolated_agent_homes):
+    _w(_isolated_agent_homes / ".factory/sessions/-repo-d/u.jsonl", _jl(
+        {"type": "session_start", "id": "u", "cwd": "/repo/d"},
+        {"type": "message", "id": "m1", "timestamp": "2026-12-20T10:00:00Z", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "t1", "name": "Execute", "input": {"command": "npm test"}}]}},
+        {"type": "message", "id": "m2", "timestamp": "2026-12-20T10:00:03Z", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "FAIL a.test.ts\n\n[Process exited with code 1]"}]}},
+    ))
+    (s, p), = _runs("Factory Droid")
+    assert (p.result, s.cwd) == ("fail", "/repo/d")
+
+
+def test_auggie_v2_session(_isolated_agent_homes):
+    _w(_isolated_agent_homes / ".augment/sessions-v2/--repo-a--/u.jsonl", _jl(
+        {"type": "session", "version": 3, "id": "u", "timestamp": "2026-12-20T10:00:00Z", "cwd": "/repo/a"},
+        {"type": "message", "timestamp": "2026-12-20T10:00:01Z", "message": {"role": "assistant", "content": [
+            {"type": "toolCall", "id": "c1", "name": "bash", "arguments": {"command": "pytest | tail -1"}}]}},
+        {"type": "message", "message": {"role": "toolResult", "toolCallId": "c1", "toolName": "bash",
+                                        "content": [{"type": "text", "text": "1 failed"}], "isError": False,
+                                        "timestamp": 1766224802000}},
+    ))
+    (s, p), = _runs("Auggie")
+    assert (p.result, s.cwd) == ("fail_masked", "/repo/a")
+
+
+def test_continue_session(_isolated_agent_homes):
+    base = _isolated_agent_homes / ".continue/sessions"
+    _w(base / "sessions.json", json.dumps([{"sessionId": "s1", "dateCreated": "1766224800000", "workspaceDirectory": "/repo/c"}]))
+    _w(base / "s1.json", json.dumps({"sessionId": "s1", "workspaceDirectory": "/repo/c", "history": [
+        {"message": {"role": "assistant", "content": ""}, "toolCallStates": [
+            {"toolCallId": "x", "status": "done", "toolCall": {"function": {"name": "run_terminal_command",
+                                                                            "arguments": json.dumps({"command": "npm test"})}},
+             "output": [{"name": "Terminal", "content": "1 failing", "status": "Command failed with exit code 1"}]}]}]}))
+    (s, p), = _runs("Continue")
+    assert (p.result, s.cwd) == ("fail", "/repo/c")
+
+
+def test_amp_legacy_thread(_isolated_agent_homes):
+    _w(_isolated_agent_homes / ".local/share/amp/threads/T-1.json", json.dumps({
+        "v": 1, "id": "T-1", "created": 1766224800000,
+        "env": {"initial": {"trees": [{"displayName": "r", "uri": "file:///repo/amp"}]}},
+        "messages": [
+            {"role": "assistant", "content": [{"type": "tool_use", "id": "b", "name": "Bash", "input": {"cmd": "npm test"}}]},
+            {"role": "user", "content": [{"type": "tool_result", "toolUseID": "b",
+                                          "run": {"status": "done", "result": {"output": "x", "exitCode": 1}}}]}]}))
+    (s, p), = _runs("Amp")
+    assert (p.result, s.cwd) == ("fail", "/repo/amp")
+
+
+def test_hooks_droid_and_auggie():
+    n = al.normalize_hook
+    d = n({"hook_event_name": "PostToolUse", "session_id": "s", "cwd": "/d", "tool_name": "Execute",
+           "tool_input": {"command": "npm test"}, "tool_response": "boom\n\n[Process exited with code 2]"})
+    assert (d.agent, d.exit_code) == ("droid", 2)
+    a = n({"hook_event_name": "PostToolUse", "conversation_id": "c", "cwd": "/a", "tool_name": "bash",
+           "tool_input": {"command": "pytest"}, "tool_output": "ok", "tool_is_error": False})
+    assert (a.agent, a.exit_code) == ("auggie", 0)

@@ -910,8 +910,10 @@ __all__ = [
 ]
 
 
-SUPPORTED_AGENTS = ("Claude Code, Codex, Cursor, Gemini CLI, Qwen Code, GitHub Copilot "
-                    "(VS Code and CLI), Cline, Roo Code, OpenCode, Kilo Code and Goose")
+SUPPORTED_AGENTS = ("Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Qwen Code, Kimi CLI, "
+                    "Kimi Code, iFlow CLI, Qoder, CodeBuddy, TRAE CLI, Kiro, GitHub Copilot "
+                    "(VS Code and CLI), Cline, Roo Code, Kilo Code, OpenCode, Crush, Zed, "
+                    "Factory Droid, Auggie, Continue, Amp (local threads) and Goose")
 
 
 def agents_label(report: AuditReport) -> str:

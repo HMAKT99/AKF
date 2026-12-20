@@ -234,8 +234,8 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects
     """What your coding agent claimed vs what it actually ran.
 
     With no options: audit this repo's sessions from every supported coding
-    agent (Claude Code, Codex, Cursor, Gemini CLI, Qwen Code and more; read-only,
-    local). Reports verification runs whose exit status was hidden by a pipe,
+    agent (Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Qwen Code, Kimi,
+    Copilot and more; read-only, local). Reports verification runs whose exit status was hidden by a pipe,
     runs that printed failures but exited 0, a preview of "tests pass" claims
     made after code changed, and agent-doc paths that were deleted.
     """

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "akf"
 version = "1.7.5"
-description = "AKF — Agent Knowledge Format. Lightweight file format for AI-generated knowledge with built-in trust, provenance, and security."
+description = "AKF, the AI native file format. akf receipts audits what your coding agents (Claude Code, Codex, Cursor, Antigravity, Gemini, Kimi, Qwen and more) claimed vs what they actually ran."
 requires-python = ">=3.9"
 authors = [
     { name = "AKF Contributors" }

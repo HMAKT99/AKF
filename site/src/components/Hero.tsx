@@ -79,7 +79,7 @@ function CopyAgentPrompt() {
 const steps = [
   {
     title: 'See what really ran',
-    description: 'Audit your coding agents\' logs (Claude Code, Codex, Cursor, Gemini, Copilot and more): hidden exit codes, failures reported as passes. No setup, nothing uploaded.',
+    description: 'Audit your coding agents\' logs (Claude Code, Codex, Cursor, Antigravity, Gemini, Kimi, Qwen, Copilot and 15+ more): hidden exit codes, failures reported as passes. No setup, nothing uploaded.',
     code: 'pipx run akf receipts',
     icon: (
       <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
