@@ -46,6 +46,13 @@ def _load_unit(target: Union[str, Path, AKF]) -> AKF:
         from . import universal as akf_u
         meta = akf_u.extract(str(path))
         if meta is not None:
+            # Stamps carry the full unit (compact keys: label, hash, agent,
+            # prov). Validate it as-is so audit sees what check sees; the
+            # hand-built fallback below dropped all of those.
+            try:
+                return AKF.model_validate(meta)
+            except Exception:
+                pass
             from .core import create_multi
             claims = meta.get("claims", [])
             envelope: Dict[str, Any] = {}

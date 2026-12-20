@@ -99,7 +99,8 @@ def detect_ai_without_review(unit: AKF) -> DetectionResult:
     unit_has_review = bool(unit.reviews)
 
     for claim in ai_claims:
-        claim_has_review = bool(claim.reviews) if hasattr(claim, "reviews") and claim.reviews else False
+        claim_has_review = bool(getattr(claim, "reviews", None)) or any(
+            getattr(ev, "type", None) == "human_review" for ev in (claim.evidence or []))
         if not claim_has_review and not unit_has_review:
             cid = claim.id or "unknown"
             affected.append(cid)
@@ -133,14 +134,15 @@ def detect_trust_below_threshold(
     findings: List[str] = []
     affected: List[str] = []
 
+    from .check import _claim_score
+
     for claim in unit.claims:
-        trust = effective_trust(claim)
-        if trust.score < threshold:
+        score = _claim_score(claim)  # evidence-aware, as in `akf check`
+        if score < threshold:
             cid = claim.id or "unknown"
             affected.append(cid)
             findings.append(
-                f"Claim [{cid}] trust {trust.score:.2f} < threshold {threshold} "
-                f"(decision: {trust.decision})"
+                f"Claim [{cid}] trust {score:.2f} < threshold {threshold}"
             )
 
     triggered = len(affected) > 0
@@ -164,12 +166,20 @@ def detect_hallucination_risk(unit: AKF) -> DetectionResult:
     Flags AI-generated claims that lack evidence, have low confidence,
     or are missing source attribution — indicators of potential hallucination.
     """
+    from .check import _evidence_floor
+
     findings: List[str] = []
     affected: List[str] = []
 
     for claim in unit.claims:
         risks: List[str] = []
         cid = claim.id or "unknown"
+        # A strong verification receipt (passing tests, CI, human review)
+        # grounds the claim: missing source / lowest tier are not
+        # hallucination signals once the content has been checked.
+        floors = [f for ev in (claim.evidence or [])
+                  if (f := _evidence_floor(ev)) is not None]
+        verified = bool(floors) and min(floors) <= 2
 
         # AI-generated with low confidence
         if claim.ai_generated and claim.confidence < 0.5:
@@ -180,11 +190,13 @@ def detect_hallucination_risk(unit: AKF) -> DetectionResult:
             risks.append("no evidence grounding")
 
         # No source attribution
-        if claim.ai_generated and (not claim.source or claim.source == "unspecified"):
+        if (claim.ai_generated and not verified
+                and (not claim.source or claim.source == "unspecified")):
             risks.append("no source attribution")
 
         # High authority tier (5 = lowest authority) with AI
-        if claim.ai_generated and claim.authority_tier and claim.authority_tier >= 5:
+        if (claim.ai_generated and not verified
+                and claim.authority_tier and claim.authority_tier >= 5):
             risks.append(f"lowest authority tier ({claim.authority_tier})")
 
         if risks:
@@ -379,6 +391,8 @@ def detect_ungrounded_claims(unit: AKF) -> DetectionResult:
     Flags AI claims that make assertions without any evidence objects,
     source references, or reasoning chains to support them.
     """
+    from .check import _evidence_floor
+
     findings: List[str] = []
     affected: List[str] = []
 
@@ -388,6 +402,10 @@ def detect_ungrounded_claims(unit: AKF) -> DetectionResult:
 
         cid = claim.id or "unknown"
         grounding_issues: List[str] = []
+        floors = [f for ev in (claim.evidence or [])
+                  if (f := _evidence_floor(ev)) is not None]
+        if floors and min(floors) <= 2:
+            continue  # grounded by a passing test / CI / human review receipt
 
         # No evidence at all
         if not claim.evidence or len(claim.evidence) == 0:
@@ -456,13 +474,15 @@ def detect_trust_degradation_chain(unit: AKF) -> DetectionResult:
             )
 
     # Check if claims have degraded below threshold after chain
+    from .check import _claim_score
+
     for claim in unit.claims:
-        trust = effective_trust(claim)
-        if trust.score < 0.4 and claim.confidence >= 0.7:
+        score = _claim_score(claim)
+        if score < 0.4 and claim.confidence >= 0.7:
             cid = claim.id or "unknown"
             findings.append(
                 f"Claim [{cid}] original confidence {claim.confidence:.2f} "
-                f"degraded to effective trust {trust.score:.2f}"
+                f"degraded to effective trust {score:.2f}"
             )
 
     triggered = len(findings) > 0

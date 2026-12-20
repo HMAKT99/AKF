@@ -1,14 +1,15 @@
 {
   "akf": "1.0",
+  "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "certify.py",
-  "generated_at": "2026-03-18T03:47:34.730190+00:00",
+  "generated_at": "2026-12-20T01:24:22.857743+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for python/akf/certify.py",
       "t": 0.7,
-      "id": "0313dcd2",
+      "id": "098bde2d",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -16,18 +17,29 @@
       "evidence": [
         {
           "type": "test_pass",
-          "detail": "tests pass, 21/21",
-          "at": "2026-03-18T03:47:34.729779+00:00"
+          "detail": "2132 tests passed (full suite); e2e 257/257 passed",
+          "at": "2026-12-20T01:24:22.824362+00:00"
         }
       ]
     }
   ],
-  "id": "akf-2ee1ad78f7c3",
+  "id": "akf-27104b8aeafd",
   "agent": "claude-code",
-  "at": "2026-03-18T03:47:34.730124+00:00",
+  "at": "2026-12-20T01:24:22.841294+00:00",
   "label": "internal",
   "inherit": true,
   "ext": false,
+  "hash": "sha256:35dd3f8c8e93b00b",
+  "meta": {
+    "content_hash": "sha256:35dd3f8c8e93b00b",
+    "deps": {
+      "models.py": "sha256:c2c74d7d71039ac5",
+      "__init__.py": "sha256:4925021f659b60c6",
+      "compliance.py": "sha256:63603f858eb41181",
+      "detection.py": "sha256:4afd7feffcb15c26",
+      "check.py": "sha256:fee2e963dcd8029e"
+    }
+  },
   "sv": "1.1",
-  "integrity_hash": "sha256:d78a187761d41b051267a1657d7df0fd2f00eca5420ac541995bef83dc8315cd"
+  "integrity_hash": "sha256:35dd3f8c8e93b00b2387a3ff1ce5ca7a8f76169e5c0cf031d3e0d87acf489adf"
 }
