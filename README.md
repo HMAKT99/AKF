@@ -545,8 +545,8 @@ effective_trust = confidence × authority_weight × temporal_decay × (1 + penal
 | [VS Code](extensions/vscode/) | Syntax highlighting, hover info, validation for `.akf` files |
 | [VS Code AI Monitor](editors/vscode/) | Auto-stamp files edited by Copilot, Cursor, and other AI tools |
 | [GitHub Action](extensions/github-action/) | CI trust gate — runs `akf certify` on PRs with optional PR comments |
-| [Google Workspace](extensions/google-workspace/) | Add-on for Docs, Sheets, Slides (preview) |
-| [Office Add-in](extensions/office-addin/) | Add-in for Word, Excel, PowerPoint (preview) |
+| [Google Workspace](extensions/google-workspace/) | Experimental: not published; metadata stays inside Google Docs and is not readable by the CLI/SDK |
+| [Office Add-in](extensions/office-addin/) | Experimental: not published; stores metadata in a part the CLI/SDK does not read |
 
 ## For LLMs
 

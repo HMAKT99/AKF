@@ -321,7 +321,7 @@ data-pipeline.py      `}<span className="text-emerald-500">SHA-256 ✓  embedded
                         <span className="text-blue-500 font-bold text-xs">M</span>
                       </div>
                       <span className="text-sm font-semibold text-text-primary">Microsoft Office Add-in</span>
-                      <span className="text-[10px] text-emerald-400 font-medium">Available</span>
+                      <span className="text-[10px] text-amber-400 font-medium">Experimental</span>
                     </div>
                     <ul className="space-y-1.5 text-sm text-text-secondary ml-9">
                       <li className="flex items-center gap-2">
@@ -338,7 +338,7 @@ data-pipeline.py      `}<span className="text-emerald-500">SHA-256 ✓  embedded
                       </li>
                     </ul>
                     <div className="ml-9 mt-3 p-3 rounded bg-surface-secondary text-xs text-text-secondary">
-                      <span className="font-medium text-text-primary">Install:</span> Insert &rarr; Get Add-ins &rarr; search &ldquo;AKF Trust Metadata&rdquo;, or sideload <code className="text-accent">manifest.xml</code>
+                      <span className="font-medium text-text-primary">Status:</span> not published yet; sideload <code className="text-accent">manifest.xml</code> from source. For Office files today use <code className="text-accent">akf embed report.docx</code>.
                     </div>
                   </div>
 
@@ -352,7 +352,7 @@ data-pipeline.py      `}<span className="text-emerald-500">SHA-256 ✓  embedded
                         <span className="text-emerald-500 font-bold text-xs">G</span>
                       </div>
                       <span className="text-sm font-semibold text-text-primary">Google Workspace Add-on</span>
-                      <span className="text-[10px] text-emerald-400 font-medium">Available</span>
+                      <span className="text-[10px] text-amber-400 font-medium">Experimental</span>
                     </div>
                     <ul className="space-y-1.5 text-sm text-text-secondary ml-9">
                       <li className="flex items-center gap-2">
@@ -369,7 +369,7 @@ data-pipeline.py      `}<span className="text-emerald-500">SHA-256 ✓  embedded
                       </li>
                     </ul>
                     <div className="ml-9 mt-3 p-3 rounded bg-surface-secondary text-xs text-text-secondary">
-                      <span className="font-medium text-text-primary">Install:</span> Extensions &rarr; Add-ons &rarr; Get add-ons &rarr; search &ldquo;AKF Trust Metadata&rdquo;
+                      <span className="font-medium text-text-primary">Status:</span> not published yet; metadata stays inside Google and is not in exported files. Stamp downloads with <code className="text-accent">akf embed</code>.
                     </div>
                   </div>
                 </div>

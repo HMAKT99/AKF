@@ -33,7 +33,7 @@ const integrations = [
   {
     label: 'Enterprise Copilots',
     file: 'Office / Workspace Add-in',
-    description: 'M365 Copilot via Office Add-in and Google Workspace add-on. Trust metadata flows through enterprise document workflows.',
+    description: 'Office files carry AKF today via akf embed (docProps/custom.xml). Native Office and Google Workspace add-ins are experimental.',
     color: 'text-rose-400',
     bgColor: 'bg-rose-500/10',
   },

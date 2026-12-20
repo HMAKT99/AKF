@@ -1,5 +1,7 @@
 # AKF — Office Add-in
 
+> **Status: experimental, not published.** The add-in is not in AppSource and `addin.akf.dev` is not live, so it can only be sideloaded from source. It stores AKF in an OOXML Custom XML part, while the AKF CLI and SDKs use `docProps/custom.xml`, so stamps made here and by `akf stamp`/`akf embed` do not see each other yet. For Office files today, use `akf embed report.docx` and `akf read report.docx`.
+
 Trust metadata viewer, embedder, and auditor for Microsoft Word, Excel, and PowerPoint.
 
 ## Features

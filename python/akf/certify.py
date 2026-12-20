@@ -175,7 +175,6 @@ def certify_file(
     from . import universal as akf_u
     from .compliance import _load_unit, audit
     from .detection import run_all_detections
-    from .trust import compute_all
 
     filepath = str(filepath)
 
@@ -198,13 +197,10 @@ def certify_file(
                     claim.evidence = []
                 claim.evidence.append(ev)
 
-    # Trust
-    trust_results = compute_all(unit)
-    avg_trust = (
-        sum(tr.score for tr in trust_results) / len(trust_results)
-        if trust_results
-        else 0.0
-    )
+    # Trust: evidence-aware, the same per-claim score `akf check` uses
+    from .check import _claim_score
+    scores = [_claim_score(claim) for claim in unit.claims]
+    avg_trust = sum(scores) / len(scores) if scores else 0.0
 
     # Detections
     try:
@@ -221,7 +217,7 @@ def certify_file(
         audit_result = audit(unit)
         for check in audit_result.checks:
             if not check.get("passed", True):
-                compliance_issues.append(check.get("name", "unknown"))
+                compliance_issues.append(check.get("check") or check.get("name", "unknown"))
     except Exception:
         pass
 

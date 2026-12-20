@@ -152,7 +152,7 @@ export default function AgentIntegration() {
             <div className="mt-4 pt-4 border-t border-border-subtle">
               <p className="text-xs font-semibold text-text-tertiary uppercase tracking-wider mb-2">Extensions</p>
               <div className="flex flex-wrap gap-2">
-                {['VS Code', 'GitHub Action', 'Google Workspace', 'Office Add-in'].map((ext) => (
+                {['VS Code', 'GitHub Action', 'Obsidian', 'Office & Workspace (experimental)'].map((ext) => (
                   <span key={ext} className="px-2.5 py-1 rounded-md bg-surface border border-border-subtle text-xs text-text-secondary">
                     {ext}
                   </span>

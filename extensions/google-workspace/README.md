@@ -1,5 +1,7 @@
 # AKF — Google Workspace Add-on
 
+> **Status: experimental, not published.** The add-on is not in the Workspace Marketplace. It keeps metadata in Apps Script `DocumentProperties`, which never leave Google: exported .docx/.pdf files carry no AKF, and the CLI/SDKs cannot read it. For files you export, stamp them with `akf embed` after download.
+
 Trust metadata viewer, embedder, and auditor for Google Docs, Sheets, and Slides.
 
 ## Features
