@@ -51,6 +51,14 @@ export default function Receipts() {
           15 runs printed failures but reported success, because a pipe hid the exit code.
         </p>
 
+        <p className="mt-6 text-sm text-text-secondary text-center max-w-3xl mx-auto">
+          Works with 25 coding agents, with any model: Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Qwen Code,
+          Kimi, iFlow, Qoder, CodeBuddy, Kiro, Copilot, Cline, Roo Code, Kilo Code, OpenCode, Crush, Zed, Factory Droid,
+          Auggie, Continue, Amp, Goose and more. Checked on real sessions: Claude Code, Cursor and OpenCode; the others
+          are read from each agent's log format. If yours shows 0 runs,{' '}
+          <a className="text-accent underline" href="https://github.com/HMAKT99/AKF/issues">open an issue</a>.
+        </p>
+
         <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4">
           {points.map((p) => (
             <div key={p.title} className="rounded-xl border border-border-subtle bg-surface-raised p-5">
