@@ -1,0 +1,38 @@
+{
+  "akf": "1.0",
+  "spec": "https://akf.dev",
+  "mode": "sidecar",
+  "target_file": "README.md",
+  "generated_at": "2026-12-21T05:56:44.181279+00:00",
+  "v": "1.0",
+  "claims": [
+    {
+      "c": "Trust metadata for README.md",
+      "t": 0.7,
+      "id": "610706df",
+      "src": "unspecified",
+      "tier": 5,
+      "ver": false,
+      "ai": true,
+      "evidence": [
+        {
+          "type": "other",
+          "detail": "reviewed rendering: README starts with badges, no metadata table",
+          "at": "2026-12-21T05:56:44.180458+00:00"
+        }
+      ]
+    }
+  ],
+  "id": "akf-573d98cb6241",
+  "agent": "claude-code",
+  "at": "2026-12-21T05:56:44.180786+00:00",
+  "label": "public",
+  "inherit": true,
+  "ext": false,
+  "hash": "sha256:48427510cad85e5c",
+  "meta": {
+    "content_hash": "sha256:63423de26b12ec42"
+  },
+  "sv": "1.1",
+  "integrity_hash": "sha256:48427510cad85e5c46714765db912897c69deff3d5397891155d8fdb5380935a"
+}

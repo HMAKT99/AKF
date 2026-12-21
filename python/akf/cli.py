@@ -1480,12 +1480,6 @@ def stamp_cmd(file, agent, evidence, confidence, claims, model, label, preset, r
     evidence_list = list(evidence) if evidence else None
     claim_list = list(claims) if claims else None
 
-    if fmt == "sidecar":
-        from . import sidecar
-        sidecar.create(file, {"classification": classification})
-        click.echo(f"\u2713 Stamped {file} (sidecar, label: {classification})")
-        return
-
     unit = _stamp_file(
         file,
         agent=agent,
@@ -1495,14 +1489,16 @@ def stamp_cmd(file, agent, evidence, confidence, claims, model, label, preset, r
         classification=classification,
         evidence=evidence_list,
         replay=replay,
+        sidecar=(fmt == "sidecar"),
         **preset_claim_kwargs,
     )
 
     claims_count = len(unit.claims)
     avg_trust = sum(c.confidence for c in unit.claims) / claims_count if claims_count else 0.0
 
+    where = ", sidecar" if fmt == "sidecar" else ""
     click.echo(
-        f"\u2713 Stamped {file} ({claims_count} claim(s), avg trust: {avg_trust:.2f}, label: {classification})"
+        f"\u2713 Stamped {file} ({claims_count} claim(s), avg trust: {avg_trust:.2f}, label: {classification}{where})"
     )
 
 
