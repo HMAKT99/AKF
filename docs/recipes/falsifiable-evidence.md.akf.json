@@ -1,0 +1,35 @@
+{
+  "akf": "1.0",
+  "spec": "https://akf.dev",
+  "mode": "sidecar",
+  "target_file": "falsifiable-evidence.md",
+  "generated_at": "2026-12-21T06:03:15.526822+00:00",
+  "v": "1.0",
+  "claims": [
+    {
+      "c": "Trust metadata for docs/recipes/falsifiable-evidence.md",
+      "t": 0.7,
+      "id": "5c39b04f",
+      "src": "unspecified",
+      "tier": 5,
+      "ver": false,
+      "ai": true,
+      "evidence": [
+        {
+          "type": "other",
+          "detail": "examples verified against published akf 1.6.0",
+          "at": "2026-08-02T02:31:14.524508+00:00"
+        }
+      ]
+    }
+  ],
+  "id": "akf-90ca35be4af5",
+  "agent": "claude-code",
+  "at": "2026-08-02T02:31:14.525191+00:00",
+  "label": "public",
+  "inherit": true,
+  "ext": false,
+  "hash": "sha256:9bd968817e4b80e7",
+  "sv": "1.1",
+  "integrity_hash": "sha256:9bd968817e4b80e7959d307d78d2c572f00957afa56ad2b3bd1603affd3dbf07"
+}

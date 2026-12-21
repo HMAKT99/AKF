@@ -1,0 +1,35 @@
+{
+  "akf": "1.0",
+  "spec": "https://akf.dev",
+  "mode": "sidecar",
+  "target_file": "CLAUDE.md",
+  "generated_at": "2026-12-21T06:03:15.523948+00:00",
+  "v": "1.0",
+  "claims": [
+    {
+      "c": "Trust metadata for CLAUDE.md",
+      "t": 0.7,
+      "id": "cf117d0c",
+      "src": "unspecified",
+      "tier": 5,
+      "ver": false,
+      "ai": true,
+      "evidence": [
+        {
+          "type": "other",
+          "detail": "docs reviewed, protocol matches shipped akf check behavior",
+          "at": "2026-07-02T16:52:28.182634+00:00"
+        }
+      ]
+    }
+  ],
+  "id": "akf-c8cf5407d8a6",
+  "agent": "claude-code",
+  "at": "2026-07-02T16:52:28.183459+00:00",
+  "label": "public",
+  "inherit": true,
+  "ext": false,
+  "hash": "sha256:2cc31b8895ecb034",
+  "sv": "1.1",
+  "integrity_hash": "sha256:184921a51ae330c7e7cf3fff0b5c06d998af0de68a38c36366a2a5a6dc343bdd"
+}

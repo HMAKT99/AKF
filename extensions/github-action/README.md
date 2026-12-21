@@ -1,6 +1,3 @@
----
-_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for extensions/github-action/README.md","t":0.7,"id":"3ea3cece","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"docs updated for certify","at":"2026-03-18T03:47:35.564713+00:00"}]}],"id":"akf-b1df9959a92e","agent":"claude-code","at":"2026-03-18T03:47:35.564913+00:00","label":"public","inherit":true,"ext":false,"sv":"1.1"}'
----
 # AKF Certify — GitHub Action
 
 Trust-gated merges for your repository. Runs `akf certify` on your files and posts certification results as PR comments.

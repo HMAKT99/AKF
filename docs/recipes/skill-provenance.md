@@ -1,27 +1,3 @@
----
-akf:
-  v: "1.0"
-  claims:
-    - c: "Trust metadata for docs/recipes/skill-provenance.md"
-      t: 0.7
-      id: a21eb0c4
-      src: unspecified
-      tier: 5
-      ver: false
-      ai: true
-      evidence:
-        - type: other
-          detail: examples verified against shipped CLI behavior
-          at: "2026-07-02T17:06:46.734585+00:00"
-  id: "akf-8f690dcfa95f"
-  agent: "claude-code"
-  at: "2026-07-02T17:06:46.734803+00:00"
-  label: public
-  inherit: true
-  ext: false
-  hash: "sha256:c09b80e6b731a097"
-  sv: "1.1"
----
 # Recipe: Skill Supply-Chain Provenance
 
 Agents install skills and plugins from marketplaces — often automatically,
