@@ -1,14 +1,14 @@
 import SectionHeading from '../ui/SectionHeading';
 import CodeBlock from '../ui/CodeBlock';
 
-const AUDIT = `$ pipx run akf receipts        # or: uvx akf receipts
-Claude Code logs for this repo: 3 sessions, 2026-11-19 → 2026-12-10
+const AUDIT = `$ pipx run akf receipts --all   # or: uvx akf receipts --all
+Claude Code + Cursor logs for all projects (14): 54 sessions, 2025-09-30 → 2026-12-21
 
-  Verification runs ............................ 120
-    exit status hidden (pipe or ||, no pipefail)  120 (100%)
-    printed failures but exited 0 ............... 15   → akf receipts --show masked
+  Verification runs ............................ 1410
+    exit status hidden (pipe or ||, no pipefail)  1287 (91%)
+    printed failures but exited 0 ............... 225   → akf receipts --show masked
   "tests pass" claims after code changed since
-    the last passing run (preview, check each) .. 0
+    the last passing run (preview, check each) .. 93   → akf receipts --show stale
   Agent-doc paths deleted from the repo ......... 0`;
 
 const KEEP = `akf receipts --share     # your numbers across all projects, as a card to post
@@ -42,7 +42,7 @@ export default function Receipts() {
       <div className="max-w-4xl mx-auto">
         <SectionHeading
           title="Receipts: what your agent claimed vs what it actually ran"
-          subtitle="One command, no setup. Real output from one project — run it on yours."
+          subtitle="One command, no setup. Real output from the maker’s own logs, 14 projects — run it on yours."
         />
 
         <img
@@ -55,7 +55,7 @@ export default function Receipts() {
         <CodeBlock code={AUDIT} filename="terminal" />
 
         <p className="mt-4 text-sm text-text-secondary text-center">
-          15 runs printed failures but reported success, because a pipe hid the exit code.
+          225 runs printed failures but reported success, because a pipe hid the exit code.
         </p>
 
         <p className="mt-6 text-sm text-text-secondary text-center max-w-3xl mx-auto">
