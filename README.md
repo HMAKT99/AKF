@@ -1,5 +1,5 @@
 ---
-_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"ec5cc062","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"README receipts section: real-session agents listed; site tsc passed","at":"2026-12-21T01:21:38.823769+00:00"}]}],"id":"akf-7ddb8eec2761","agent":"claude-code","at":"2026-12-21T01:21:38.824168+00:00","label":"public","inherit":true,"ext":false,"hash":"sha256:b36305764db2f926","meta":{"content_hash":"sha256:eb143e2e4123f2b1"},"sv":"1.1"}'
+_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"58603507","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"README header and demo GIF updated; GIF recorded from akf 1.7.5 (PyPI) real output","at":"2026-12-21T05:49:37.947770+00:00"}]}],"id":"akf-3347ccc0dbb8","agent":"claude-code","at":"2026-12-21T05:49:37.948562+00:00","label":"public","inherit":true,"ext":false,"hash":"sha256:299205d32d2e7e26","meta":{"content_hash":"sha256:63423de26b12ec42"},"sv":"1.1"}'
 ---
 <p align="center">
   <img src="https://img.shields.io/badge/format-.akf-blue?style=for-the-badge" alt="AKF Format" />
@@ -19,13 +19,13 @@ _akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"ec
 <h1 align="center">AKF — The AI Native File Format</h1>
 
 <p align="center">
-  <strong>One <code>akf check</code> line (~20 tokens, ~0.1&nbsp;s) tells the next agent whether to re-verify.</strong><br/>
-  Think EXIF for AI — trust metadata that travels with every AI-generated file,<br/>
-  so the next agent (or human) knows what it can build on.
+  <strong>EXIF for AI: what was done, what was verified, and by whom, carried inside the file.</strong><br/>
+  <code>akf receipts</code> shows which of your coding agent's "tests pass" were real.<br/>
+  Works with 25 coding agents, any model. Local, nothing uploaded.
 </p>
 
 <p align="center">
-  <img src="https://vhs.charm.sh/vhs-3OOIFnSZOds1SrvHNxwNY.gif" alt="AKF Demo — stamp, inspect, audit in 10 seconds" width="700" />
+  <img src="docs/images/demo.gif" alt="akf receipts: audit your coding agents' test runs, then share the numbers" width="760" />
 </p>
 
 <p align="center">

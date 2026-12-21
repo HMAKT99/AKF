@@ -15,7 +15,7 @@ extensions/google-workspace/.clasp.json
 ~$*
 editors/vscode/out/
 editors/vscode/node_modules/
-demo.gif
+/demo.gif
 demo.webm
 
 # MCP registry credentials — never commit
