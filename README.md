@@ -1,6 +1,3 @@
----
-_akf: '{"v":"1.0","claims":[{"c":"Trust metadata for README.md","t":0.7,"id":"58603507","src":"unspecified","tier":5,"ver":false,"ai":true,"evidence":[{"type":"other","detail":"README header and demo GIF updated; GIF recorded from akf 1.7.5 (PyPI) real output","at":"2026-12-21T05:49:37.947770+00:00"}]}],"id":"akf-3347ccc0dbb8","agent":"claude-code","at":"2026-12-21T05:49:37.948562+00:00","label":"public","inherit":true,"ext":false,"hash":"sha256:299205d32d2e7e26","meta":{"content_hash":"sha256:63423de26b12ec42"},"sv":"1.1"}'
----
 <p align="center">
   <img src="https://img.shields.io/badge/format-.akf-blue?style=for-the-badge" alt="AKF Format" />
 </p>

@@ -204,6 +204,7 @@ def stamp_file(
     ai_generated: bool = True,
     evidence: Optional[list] = None,
     replay: Optional[Union[str, dict]] = None,
+    sidecar: bool = False,
     **kwargs,
 ) -> AKF:
     """Stamp a file with AKF trust metadata.
@@ -220,6 +221,8 @@ def stamp_file(
         classification: Security classification label.
         ai_generated: Whether claims are AI-generated.
         evidence: List of evidence items (strings, dicts, or Evidence).
+        sidecar: Write the metadata to ``<file>.akf.json`` instead of
+            embedding it, even for formats that support embedding.
         **kwargs: Extra fields passed to each Claim.
 
     Returns:
@@ -306,6 +309,11 @@ def stamp_file(
         first = unit.claims[0]
         updated = first.model_copy(update={"evidence": [*(first.evidence or []), ev]})
         unit = unit.model_copy(update={"claims": [updated, *unit.claims[1:]]})
+
+    if sidecar:
+        from .universal import create_sidecar as _create_sidecar
+        _create_sidecar(filepath, unit.to_dict(compact=True))
+        return unit
 
     # Embed into the file using universal format layer
     from .universal import embed as _embed

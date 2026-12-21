@@ -503,3 +503,21 @@ class TestConvertDirectory:
         """ConvertResult is truthy when no failures."""
         assert universal.ConvertResult(converted=3, skipped=1, failed=0)
         assert not universal.ConvertResult(converted=1, skipped=0, failed=1)
+
+
+def test_stamp_format_sidecar_keeps_claims_and_evidence(tmp_path):
+    """`akf stamp --format sidecar` must write the full unit, not just the label."""
+    from click.testing import CliRunner
+    from akf.cli import main
+    from akf.check import check_file
+
+    f = tmp_path / "README.md"
+    f.write_text("# Title\n\nBody\n")
+    r = CliRunner().invoke(main, ["stamp", str(f), "--format", "sidecar", "--agent", "claude-code",
+                                  "--label", "public", "--evidence", "42/42 tests passed"])
+    assert r.exit_code == 0, r.output
+    assert f.read_text() == "# Title\n\nBody\n"  # file left untouched
+    side = json.loads((tmp_path / "README.md.akf.json").read_text())
+    assert side["v"] == "1.0" and side["claims"] and side["agent"] == "claude-code"
+    assert side["claims"][0]["evidence"][0]["type"] == "test_pass"
+    assert check_file(str(f)).status == "OK"
