@@ -1,0 +1,34 @@
+{
+  "akf": "1.0",
+  "spec": "https://akf.dev",
+  "mode": "sidecar",
+  "target_file": "README.md",
+  "generated_at": "2026-12-21T06:03:15.528343+00:00",
+  "v": "1.0",
+  "claims": [
+    {
+      "c": "Trust metadata for extensions/github-action/README.md",
+      "t": 0.7,
+      "id": "3ea3cece",
+      "src": "unspecified",
+      "tier": 5,
+      "ver": false,
+      "ai": true,
+      "evidence": [
+        {
+          "type": "other",
+          "detail": "docs updated for certify",
+          "at": "2026-03-18T03:47:35.564713+00:00"
+        }
+      ]
+    }
+  ],
+  "id": "akf-b1df9959a92e",
+  "agent": "claude-code",
+  "at": "2026-03-18T03:47:35.564913+00:00",
+  "label": "public",
+  "inherit": true,
+  "ext": false,
+  "sv": "1.1",
+  "integrity_hash": "sha256:c573db4351da5ffbc4f9a87465d11865d9eb5986b2e9f032fb571dcec3eef17b"
+}

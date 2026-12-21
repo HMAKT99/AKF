@@ -1,27 +1,3 @@
----
-akf:
-  v: "1.0"
-  claims:
-    - c: "Trust metadata for docs/recipes/agent-memory.md"
-      t: 0.7
-      id: "69083628"
-      src: unspecified
-      tier: 5
-      ver: false
-      ai: true
-      evidence:
-        - type: other
-          detail: examples verified against shipped CLI behavior
-          at: "2026-07-02T17:06:46.584905+00:00"
-  id: "akf-6ba1923dc909"
-  agent: "claude-code"
-  at: "2026-07-02T17:06:46.587959+00:00"
-  label: public
-  inherit: true
-  ext: false
-  hash: "sha256:757b9950b22601f4"
-  sv: "1.1"
----
 # Recipe: Trust Metadata for Agent Memory
 
 Agents with persistent memory have a known failure mode: **stale or wrong

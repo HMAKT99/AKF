@@ -1,0 +1,35 @@
+{
+  "akf": "1.0",
+  "spec": "https://akf.dev",
+  "mode": "sidecar",
+  "target_file": "agent-memory.md",
+  "generated_at": "2026-12-21T06:03:15.525545+00:00",
+  "v": "1.0",
+  "claims": [
+    {
+      "c": "Trust metadata for docs/recipes/agent-memory.md",
+      "t": 0.7,
+      "id": "69083628",
+      "src": "unspecified",
+      "tier": 5,
+      "ver": false,
+      "ai": true,
+      "evidence": [
+        {
+          "type": "other",
+          "detail": "examples verified against shipped CLI behavior",
+          "at": "2026-07-02T17:06:46.584905+00:00"
+        }
+      ]
+    }
+  ],
+  "id": "akf-6ba1923dc909",
+  "agent": "claude-code",
+  "at": "2026-07-02T17:06:46.587959+00:00",
+  "label": "public",
+  "inherit": true,
+  "ext": false,
+  "hash": "sha256:757b9950b22601f4",
+  "sv": "1.1",
+  "integrity_hash": "sha256:757b9950b22601f4006c4250db8ff59b838aca5b8e4756fbd2fb583380851512"
+}

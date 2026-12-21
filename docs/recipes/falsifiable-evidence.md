@@ -1,27 +1,3 @@
----
-akf:
-  v: "1.0"
-  claims:
-    - c: "Trust metadata for docs/recipes/falsifiable-evidence.md"
-      t: 0.7
-      id: 5c39b04f
-      src: unspecified
-      tier: 5
-      ver: false
-      ai: true
-      evidence:
-        - type: other
-          detail: examples verified against published akf 1.6.0
-          at: "2026-08-02T02:31:14.524508+00:00"
-  id: "akf-90ca35be4af5"
-  agent: "claude-code"
-  at: "2026-08-02T02:31:14.525191+00:00"
-  label: public
-  inherit: true
-  ext: false
-  hash: "sha256:9bd968817e4b80e7"
-  sv: "1.1"
----
 # Recipe: Falsifiable Evidence
 
 A stamp is a claim: "this was verified." But a claim is only as good as your
