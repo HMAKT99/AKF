@@ -1,35 +1,42 @@
-# AKF Demo — The AI Native File Format
-Output demo.gif
+# AKF demo: akf receipts (record with: vhs demo.tape)
+Output docs/images/demo.gif
 Set Shell "bash"
-Set FontSize 16
-Set Width 900
-Set Height 500
+Set FontSize 18
+Set Width 1100
+Set Height 620
 Set Theme "Dracula"
-Set TypingSpeed 50ms
+Set TypingSpeed 40ms
+Set Padding 24
 
-Type "# AKF — The AI Native File Format"
+Hide
+Type "export PS1='$ ' && clear"
 Enter
-Sleep 500ms
-Type "# EXIF for AI. ~15 tokens of trust metadata."
-Enter
-Sleep 1s
+Show
 
-Type 'echo "Revenue was $4.2B, up 12% YoY" > report.md'
+Type "# AKF: the AI native file format (EXIF for AI)"
 Enter
-Sleep 500ms
+Type "# Did your coding agent's tests really pass?"
+Enter
+Sleep 800ms
 
-Type "akf stamp report.md --agent claude --evidence 'SEC 10-Q filing'"
+Type "akf receipts --all"
 Enter
-Sleep 1.5s
+Wait@60s /^\$$/
+Sleep 5s
 
-Type "akf inspect report.md"
+Hide
+Type "clear"
 Enter
-Sleep 2s
+Wait@10s /^\$$/
+Show
 
-Type "akf audit report.md --regulation eu_ai_act"
+Type "akf receipts --share"
 Enter
-Sleep 2s
+Wait@60s /^\$$/
+Sleep 5s
 
-Type "# Trust metadata embeds into the file. Done."
+Type "# Works with 25 coding agents: Claude Code, Codex, Cursor, Gemini, Kimi, Qwen..."
 Enter
-Sleep 2s
+Type "# Try AKF: pipx run akf receipts --share  ·  akf.dev"
+Enter
+Sleep 4s

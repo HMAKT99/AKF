@@ -45,6 +45,13 @@ export default function Receipts() {
           subtitle="One command, no setup. Real output from one project — run it on yours."
         />
 
+        <img
+          src="/demo.gif"
+          alt="akf receipts: audit your coding agents' test runs, then share the numbers"
+          className="mx-auto mb-8 w-full max-w-3xl rounded-xl border border-border-subtle"
+          loading="lazy"
+        />
+
         <CodeBlock code={AUDIT} filename="terminal" />
 
         <p className="mt-4 text-sm text-text-secondary text-center">
