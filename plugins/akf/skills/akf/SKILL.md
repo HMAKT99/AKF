@@ -39,6 +39,7 @@ This plugin records a receipt for every test, type-check, lint and build run you
 
 ```bash
 akf receipts --last          # latest run: exit code, and whether the tree it verified is still current
+akf receipts --history       # recent runs, failed ones too, and the files changed before each
 akf receipts --pr            # Markdown receipts block for a pull request description
 ```
 

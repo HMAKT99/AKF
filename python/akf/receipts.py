@@ -17,11 +17,13 @@ Three jobs, all local and read-only unless told otherwise:
 2. Receipts (``akf hook receipt``, installed with ``akf receipts --install``).
    A PostToolUse / PostToolUseFailure hook appends one AKF unit per
    verification run to ``.akf/receipts.jsonl``: the command, its exit code,
-   whether its status was masked, and the git tree it ran against. The hook
-   writes the receipt from the harness record. The model never writes it.
+   whether its status was masked, the git tree it ran against, and the files
+   that changed since the previous receipt. The hook writes the receipt from
+   the harness record. The model never writes it.
 
-3. Reading receipts (``--last``, ``--pr``). The latest receipt, and whether
-   the tree it verified is still the current tree.
+3. Reading receipts (``--last``, ``--history``, ``--pr``). The latest receipt,
+   and whether the tree it verified is still the current tree; or every recent
+   run, failed ones included, with the files changed before each.
 
 Standard library only.
 """
@@ -633,8 +635,45 @@ def tree_hash(root: str) -> Optional[str]:
             pass
 
 
+_CHANGE = {"A": "added", "M": "modified", "D": "deleted", "T": "modified"}
+MAX_FILES = 100  # per receipt; files_total keeps the real count
+
+
+def _diff_trees(root: str, old: str, new: str) -> Optional[List[dict]]:
+    try:
+        out = subprocess.run(["git", "-C", root, "diff-tree", "-r", "-z", "--no-renames",
+                              "--name-status", old, new], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    parts = out.stdout.decode("utf-8", "replace").split("\0")
+    return [{"path": path, "change": _CHANGE.get(status, "modified")}
+            for status, path in zip(parts[::2], parts[1::2])]
+
+
+def changed_files(root: str, tree: Optional[str]) -> Optional[dict]:
+    """Files that differ between the previous receipt's tree and ``tree``.
+
+    With no usable previous receipt (the first one, or git has pruned its tree),
+    compares with the last commit instead; ``files_since`` says which. The list is
+    what changed on disk, whoever changed it: agent, person or `git pull`.
+    None when git cannot say: unknown, never an empty list.
+    """
+    if not tree:
+        return None
+    previous = next((t for t in ((r.get("meta") or {}).get("tree")
+                                 for r in reversed(read_ledger(root))) if t), None)
+    for base, since in ((previous, "previous_receipt"), ("HEAD^{tree}", "last_commit")):
+        files = _diff_trees(root, base, tree) if base else None
+        if files is not None:
+            return {"files": files[:MAX_FILES], "files_total": len(files), "files_since": since}
+    return None
+
+
 def make_receipt(cmd: str, exit_code: Optional[int], shape: RunShape, result: str,
-                 tree: Optional[str], session: Optional[str], agent: str = "claude-code") -> dict:
+                 tree: Optional[str], session: Optional[str], agent: str = "claude-code",
+                 changed: Optional[dict] = None) -> dict:
     """One AKF unit (Core profile) describing one verification run."""
     kind = shape.kinds[0]
     passed = result in _GOOD
@@ -645,6 +684,8 @@ def make_receipt(cmd: str, exit_code: Optional[int], shape: RunShape, result: st
             "masked": shape.masked, "narrowed": shape.narrowed, "kinds": shape.kinds}
     if session:
         meta["session"] = session
+    if changed:
+        meta.update(changed)
     return {
         "v": "1.0",
         "agent": agent,
@@ -734,8 +775,10 @@ def handle_hook(payload: dict) -> Optional[dict]:
     cwd = run.cwd or os.getcwd()
     root = repo_root_of(cwd)
     if root:
-        append_receipt(root, make_receipt(cmd, exit_code, shape, result,
-                                          tree_hash(root), run.session or None, agent=run.agent))
+        tree = tree_hash(root)
+        append_receipt(root, make_receipt(cmd, exit_code, shape, result, tree,
+                                          run.session or None, agent=run.agent,
+                                          changed=changed_files(root, tree)))
     if result == "fail_masked" and run.agent in ("claude-code", "gemini-cli"):
         if shape.masked:
             why = "its exit status was hidden by a pipe"
@@ -807,6 +850,37 @@ def last_line(root: str, match: Optional[str] = None) -> Optional[str]:
         state = "tree unknown"
     masked = " · MASKED" if result in ("fail_masked", "pass_masked", "masked_unknown") else ""
     return f"{cmd} · exit {exit_code}{masked} · {result} · {state} · {_ago(at)}"
+
+
+def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
+                  max_files: int = 10) -> List[str]:
+    """The latest ``limit`` receipts, oldest first, each with the files changed before it."""
+    receipts = [r for r in read_ledger(root)
+                if not match or match in _receipt_fields(r)[0]]
+    lines: List[str] = []
+    for r in receipts[-limit:]:
+        cmd, exit_code, result, _, at = _receipt_fields(r)
+        meta = r.get("meta") or {}
+        shown = " ".join(cmd.split())
+        shown = shown if len(shown) <= 100 else shown[:97] + "..."
+        lines.append(f"{result} · exit {'?' if exit_code < 0 else exit_code} · {shown} · {_ago(at)}")
+        files = meta.get("files")
+        if files is None:
+            lines.append("    files: not recorded")
+            continue
+        total = meta.get("files_total", len(files))
+        since = "last commit" if meta.get("files_since") == "last_commit" else "previous receipt"
+        if not total:
+            lines.append(f"    no files changed since the {since}")
+            continue
+        lines.append(f"    {total} file{'' if total == 1 else 's'} changed since the {since}:")
+        for f in files[:max_files]:
+            # A file name may contain control characters; never send them to the terminal.
+            path = "".join(c if c.isprintable() else "?" for c in f.get("path", "?"))
+            lines.append(f"      {f.get('change', '?'):<8}  {path}")
+        if total > max_files:
+            lines.append(f"      ... and {total - min(max_files, len(files))} more")
+    return lines
 
 
 def pr_block(root: str, limit: int = 8) -> Optional[str]:
@@ -903,8 +977,9 @@ def iter_findings(report: AuditReport, what: str) -> Iterable[Finding]:
 
 
 __all__ = [
-    "AuditReport", "Finding", "RunShape", "audit", "append_receipt", "dead_doc_refs",
-    "default_log_dir", "detect_run", "find_claims", "handle_hook", "install",
+    "AuditReport", "Finding", "RunShape", "audit", "append_receipt", "changed_files",
+    "dead_doc_refs",
+    "default_log_dir", "detect_run", "find_claims", "handle_hook", "history_lines", "install",
     "iter_findings", "judge_output", "last_line", "last_status", "make_receipt", "pr_block",
     "hook_installed", "project_slug", "read_ledger", "redact", "repo_root_of", "tree_hash",
 ]
