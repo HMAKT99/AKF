@@ -399,7 +399,7 @@ def _stale_claims(events: list) -> List[Finding]:
                 last_edit, edit_path = j, p
         if last_pass is not None and last_edit is not None and last_edit > last_pass:
             run = events[last_pass][2]
-            out.append(Finding(ts, f"claimed “{snip[:140]}” after editing "
+            out.append(Finding(ts, f"claimed “{redact(snip)[:140]}” after editing "
                                f"{os.path.basename(edit_path)} since the last passing run",
                                run.cmd[:100]))
     return out
@@ -433,7 +433,7 @@ def add_session(report: AuditReport, events: list, first: str, last: str,
         report.masked += p.shape.masked
         if p.result == "fail_masked":
             report.printed_failures_exit_0.append(
-                Finding(ts, p.fail_line or "failure marker in output", p.cmd[:100]))
+                Finding(ts, redact(p.fail_line or "failure marker in output"), redact(p.cmd)[:100]))
     for f in _stale_claims(events):
         key = ("claim", agent, f.ts, f.detail)
         if key not in seen:
@@ -579,12 +579,46 @@ def dead_doc_refs(repo_root: str) -> List[Finding]:
 
 _EVIDENCE_TYPE = {"test": "test_pass", "typecheck": "type_check", "lint": "lint_clean",
                   "build": "build_pass", "ci": "ci_pass"}
-_SECRET_ASSIGN = re.compile(r"\b([A-Z0-9_]*(TOKEN|KEY|SECRET|PASSWORD|PASS)[A-Z0-9_]*)=\S+")
+# Every pattern starts at a word edge (lookbehind), so a long heredoc or base64
+# blob costs linear time. This is best effort: it knows common names and token
+# formats, not every possible secret.
+_REF = r"""(?!"?\$(?:\w+|\{\w+\})"?(?:[\s;|&)"']|$))(?!"?\$\()(?!\*\*\*)"""  # $VAR, $(cmd), already ***
+_VALUE = _REF + r"""(?:"(?:\\.|[^"\\])*"|'[^']*'|(?:\\.|[^\s"'\\;|&])+)"""
+_SECRET_WORD = (r"(?:token|secret|password|passwd|passphrase|credentials?|"
+                r"(?:api|access|secret|private|auth|signing|encryption)[_.-]?key)")
+_SECRET_TOKEN = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"
+    r"|(?<![\w-])(?:"
+    r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}"    # GitHub, GitLab
+    r"|sk-(?=[\w-]*\d)[\w-]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"  # OpenAI, Anthropic, Stripe
+    r"|A(?:KIA|SIA)[0-9A-Z]{16}|AIza[\w-]{30,}|xox[a-z]-[\w-]{10,}"     # AWS, Google, Slack
+    r"|npm_[A-Za-z0-9]{30,}|pypi-[\w-]{20,}|hf_[A-Za-z0-9]{20,}"        # npm, PyPI, Hugging Face
+    r"|eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+)", re.S)                      # JWT
+_SECRET_PREFIXED = [re.compile(prefix + _VALUE, flags) for prefix, flags in (
+    # API_KEY=x, and any upper-case name containing one of these words
+    (r"(?<![\w.-])([A-Z0-9_]*(?:TOKEN|KEY|SECRET|PASSWORD|PASS)[A-Z0-9_]*=)(?!=)", 0),
+    # --token=x, api_key=x, -Ddb.password=x, ?access_token=x
+    (r"(?<![\w.-])([\w.-]*" + _SECRET_WORD + r"=)(?!=)", re.I),
+    # --token x
+    (r"(?<![\w.-])(--[\w.-]*" + _SECRET_WORD + r"\s+)(?!-)", re.I),
+    (r"(?<![\w.-])(--(?:key|pass|pwd)(?:=|\s+(?!-)))", re.I),
+    # Authorization: Bearer x, X-Api-Key: x, "password": "x"
+    (r"(?<![\w-])(authorization[\"']?\s*:\s*[\"']?(?:bearer|basic|token)\s+)", re.I),
+    (r"(?<![\w.-])([\w.-]*" + _SECRET_WORD + r"[\"']?:(?:\s+|(?=[\"'])))", re.I),
+    # curl -u user:x (but not docker -u 1000:1000)
+    (r"(?<!\S)((?:-u|--user)(?:\s+|=)?[\"']?(?!\d+:\d)[\w.@-]+:)", 0),
+)]
+_SECRET_URL = re.compile(r"""(://[^\s/:@"']*:)[^\s/@"']+(?=@)""")  # scheme://user:x@host
 
 
 def redact(cmd: str) -> str:
-    """Hide values of secret-looking env assignments in a recorded command."""
-    return _SECRET_ASSIGN.sub(r"\1=***", cmd)
+    """Hide secrets in a command: known token formats, and the values of
+    secret-looking variables, flags, headers and URL passwords."""
+    cmd = _SECRET_TOKEN.sub("***", cmd)
+    cmd = _SECRET_URL.sub(r"\1***", cmd)
+    for rx in _SECRET_PREFIXED:
+        cmd = rx.sub(r"\1***", cmd)
+    return cmd
 
 
 def repo_root_of(cwd: str) -> Optional[str]:
@@ -814,7 +848,8 @@ def _receipt_fields(r: dict) -> Tuple[str, int, str, str, str]:
     cmd = (ev.get("replay") or {}).get("command", claim.get("c", "?"))
     m = re.search(r"exit=(\d+)", ev.get("detail", ""))
     meta = r.get("meta") or {}
-    return cmd, int(m.group(1)) if m else -1, meta.get("result", "?"), meta.get("tree") or "", r.get("at", "")
+    # Again on the way out: older receipts were saved with fewer rules.
+    return redact(cmd), int(m.group(1)) if m else -1, meta.get("result", "?"), meta.get("tree") or "", r.get("at", "")
 
 
 def last_status(root: str, match: Optional[str] = None) -> Tuple[Optional[str], int]:
