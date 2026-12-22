@@ -220,7 +220,9 @@ def _receipts_share(rc, logs, no_open) -> None:
               help="List the evidence behind one line of the audit")
 @click.option("--last", "last_", is_flag=True, help="Latest receipt vs the current tree, in one line")
 @click.option("--history", is_flag=True,
-              help="Recent runs, failed ones included, and the files changed before each")
+              help="Latest session in short, then recent runs and the files changed before each")
+@click.option("--files", "all_files", is_flag=True,
+              help="With --history: list every file instead of grouping long lists by folder")
 @click.option("--match", default=None,
               help="With --last or --history: only receipts whose command contains this")
 @click.option("--pr", "pr", is_flag=True, help="Markdown receipts block for a pull request")
@@ -233,7 +235,7 @@ def _receipts_share(rc, logs, no_open) -> None:
 @click.option("--share", is_flag=True,
               help="Shareable card (PNG + post text) from all your projects' logs")
 @click.option("--no-open", is_flag=True, help="With --share: write the card, don't open a browser")
-def receipts_cmd(show, last_, history, match, pr, do_install, logs, as_json, all_projects, share, no_open) -> None:
+def receipts_cmd(show, last_, history, all_files, match, pr, do_install, logs, as_json, all_projects, share, no_open) -> None:
     """What your coding agent claimed vs what it actually ran.
 
     With no options: audit this repo's sessions from every supported coding
@@ -269,7 +271,7 @@ def receipts_cmd(show, last_, history, match, pr, do_install, logs, as_json, all
         raise SystemExit(code)
 
     if history:
-        lines = rc.history_lines(root, match)
+        lines = rc.history_lines(root, match, all_files=all_files)
         if not lines:
             click.echo("No receipts yet. Install the hook: akf receipts --install")
             raise SystemExit(2)
