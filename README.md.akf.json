@@ -3,36 +3,40 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "README.md",
-  "generated_at": "2026-12-22T06:05:22.233416+00:00",
+  "generated_at": "2026-12-22T08:13:05.251328+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for README.md",
       "t": 0.7,
-      "id": "15c0302b",
+      "id": "c54e5eca",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
       "ai": true,
       "evidence": [
         {
-          "type": "other",
-          "detail": "commands run and output checked in a test repo",
-          "at": "2026-12-22T06:05:22.232483+00:00"
+          "type": "test_pass",
+          "detail": "2186/2186 tests passed",
+          "at": "2026-12-22T08:13:05.249571+00:00",
+          "metrics": {
+            "tests_passed": 2186.0,
+            "tests_total": 2186.0
+          }
         }
       ]
     }
   ],
-  "id": "akf-826f8ddf60d6",
+  "id": "akf-2cad4c043241",
   "agent": "claude-code",
-  "at": "2026-12-22T06:05:22.232876+00:00",
+  "at": "2026-12-22T08:13:05.249964+00:00",
   "label": "public",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:c30338f4b42389bd",
+  "hash": "sha256:4bd2e4189c51c511",
   "meta": {
-    "content_hash": "sha256:a1332c3c3922e913"
+    "content_hash": "sha256:dccbbd15b4fff717"
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:c30338f4b42389bd657c6eef19b91deb9438d9f5cf801316accb5bc4db1d48f3"
+  "integrity_hash": "sha256:4bd2e4189c51c5113a3634e2a343e93352857d6761e4609ee158dc0a988cef3e"
 }

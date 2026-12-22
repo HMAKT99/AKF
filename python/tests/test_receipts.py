@@ -376,7 +376,9 @@ class TestFilesPerReceipt:
         meta = rc.read_ledger(str(repo))[0]["meta"]
         assert len(meta["files"]) == rc.MAX_FILES
         assert meta["files_total"] == rc.MAX_FILES + 5
-        assert f"... and {rc.MAX_FILES - 5} more" in "\n".join(rc.history_lines(str(repo)))
+        out = "\n".join(rc.history_lines(str(repo)))
+        assert "at least 100 different files changed" in out
+        assert "100  (top level)  (100 added)" in out and "... and 5 more" in out
 
     def test_unknown_is_not_reported_as_no_changes(self, tmp_path):
         assert rc.changed_files(str(tmp_path), None) is None
@@ -402,6 +404,82 @@ class TestFilesPerReceipt:
         assert "1 file changed since the previous receipt" in out.output
         assert "modified  app.py" in out.output
         assert runner.invoke(main, ["receipts", "--history", "--match", "tsc"]).exit_code == 2
+
+
+class TestHistorySummary:
+    @staticmethod
+    def _run(repo, session="sess-1", **kw):
+        rc.handle_hook({**_payload("pytest -q", repo, **kw), "session_id": session})
+
+    def test_summary_counts_only_the_latest_session(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        self._run(repo, "old", stdout="3 passed")
+        self._run(repo, "new", event="PostToolUseFailure", error="Exit code 1\n1 failed")
+        (repo / "app.py").write_text("x = 2\n")
+        self._run(repo, "new", stdout="3 passed")
+        (repo / "app.py").write_text("x = 3\n")
+        self._run(repo, "new", stdout="3 passed")
+        lines = rc.history_lines(str(repo))
+        assert lines[0] == "Latest session: 3 runs · 1 failed · 2 passed"
+        assert lines[1] == "  1 different file changed before these runs"  # edited twice, counted once
+        assert [x.endswith("other session") for x in lines if "· exit" in x] == [True, False, False, False]
+
+    def test_summary_covers_runs_older_than_the_limit(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        for _ in range(4):
+            self._run(repo, stdout="3 passed")
+        lines = rc.history_lines(str(repo), limit=2)
+        assert lines[0].startswith("Latest session: 4 runs")
+        assert sum("· exit" in x for x in lines) == 2
+
+    def test_summary_keeps_hidden_results_apart_from_passes(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        for cmd, out in (("pytest -q | tail -3", "1 failed, 2 passed"),
+                         ("pytest -q | tail -3", "3 passed"), ("pytest -q", "3 passed")):
+            rc.handle_hook(_payload(cmd, repo, stdout=out))
+        assert rc.history_lines(str(repo))[0] == (
+            "Latest session: 3 runs · 1 printed failures but exited 0 · "
+            "1 looked passed, exit code hidden · 1 passed")
+        assert "2 runs" in rc.history_lines(str(repo), match="tail")[0]
+        assert "containing 'tail'" in rc.history_lines(str(repo), match="tail")[0]
+
+    def test_older_receipts_without_session_or_files(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        self._run(repo, None, stdout="3 passed")
+        ledger = repo / ".akf" / "receipts.jsonl"
+        r = json.loads(ledger.read_text())
+        for k in ("files", "files_total", "files_since"):
+            r["meta"].pop(k)
+        ledger.write_text(json.dumps(r) + "\n")
+        lines = rc.history_lines(str(repo))
+        assert lines[:2] == ["Runs with no session recorded: 1 run · 1 passed", "  files: not recorded"]
+
+    def test_long_list_is_grouped_and_files_expands_it(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        for folder, n in (("src/api", 8), ("tests", 4)):
+            (repo / folder).mkdir(parents=True)
+            for i in range(n):
+                (repo / folder / f"f{i}.py").write_text("")
+        (repo / "app.py").write_text("x = 2\n")
+        self._run(repo, stdout="3 passed")
+        monkeypatch.chdir(repo)
+        short = CliRunner().invoke(main, ["receipts", "--history"]).output
+        assert "   8  src/api/  (8 added)" in short and "   4  tests/  (4 added)" in short
+        assert "1  (top level)  (1 modified)" in short
+        assert "src/api/f0.py" not in short and "--history --files" in short
+        full = CliRunner().invoke(main, ["receipts", "--history", "--files"]).output
+        assert "added     src/api/f0.py" in full and "modified  app.py" in full
+        assert "(8 added)" not in full and "grouped by folder" not in full
+
+    def test_grouping_uses_shallower_folders_when_there_are_many(self):
+        files = [{"path": f"pkg/m{i}/a.py", "change": "added"} for i in range(12)]
+        assert rc.group_by_folder(files) == [("pkg/", {"added": 12})]
+        assert len(rc.group_by_folder(files, max_groups=12)) == 12
+
+    def test_many_top_level_folders_are_cut_with_a_count(self, tmp_path):
+        files = [{"path": f"d{i:02}/a.py", "change": "added"} for i in range(13)]
+        lines = rc._file_lines(files, 13, 10, False)
+        assert len(lines) == 11 and lines[-1].strip() == "3  in 3 more folders"
 
 
 class TestInstall:

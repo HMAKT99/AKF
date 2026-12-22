@@ -852,18 +852,123 @@ def last_line(root: str, match: Optional[str] = None) -> Optional[str]:
     return f"{cmd} · exit {exit_code}{masked} · {result} · {state} · {_ago(at)}"
 
 
+def _printable(path: str) -> str:
+    # A file name may contain control characters; never send them to the terminal.
+    return "".join(c if c.isprintable() else "?" for c in path)
+
+
+def _plural(n: int, noun: str) -> str:
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def group_by_folder(files: List[dict], max_groups: int = 10) -> List[Tuple[str, Dict[str, int]]]:
+    """(folder, {change: count}) for a long file list, largest folder first.
+
+    Uses the most detailed folder depth that fits in ``max_groups`` rows. Top-level
+    folders are never merged, so the result can be longer than ``max_groups``.
+    """
+    folders = [f.get("path", "?").split("/")[:-1] for f in files]
+    depth = max((len(d) for d in folders), default=0)
+    while depth > 1 and len({tuple(d[:depth]) for d in folders}) > max_groups:
+        depth -= 1
+    groups: Dict[str, Dict[str, int]] = {}
+    for f, d in zip(files, folders):
+        name = "/".join(d[:depth]) + "/" if d else "(top level)"
+        counts = groups.setdefault(name, {})
+        change = f.get("change", "?")
+        counts[change] = counts.get(change, 0) + 1
+    return sorted(groups.items(), key=lambda g: (-sum(g[1].values()), g[0]))
+
+
+def _file_lines(files: List[dict], total: int, max_files: int, all_files: bool) -> List[str]:
+    if all_files or total <= max_files:
+        lines = [f"      {f.get('change', '?'):<8}  {_printable(f.get('path', '?'))}" for f in files]
+    else:
+        groups = group_by_folder(files, max_files)
+        lines = []
+        for name, counts in groups[:max_files]:
+            detail = ", ".join(f"{n} {change}" for change, n in sorted(counts.items()))
+            lines.append(f"      {sum(counts.values()):>4}  {_printable(name)}  ({detail})")
+        rest = groups[max_files:]
+        if rest:
+            n = sum(sum(counts.values()) for _, counts in rest)
+            lines.append(f"      {n:>4}  in {_plural(len(rest), 'more folder')}")
+    if total > len(files):
+        lines.append(f"      ... and {total - len(files)} more (a receipt names at most {MAX_FILES})")
+    return lines
+
+
+# Summary order: what needs attention first.
+_SUMMARY = (("fail", "failed"), ("fail_masked", "printed failures but exited 0"),
+            ("masked_unknown", "hid the result"), ("unknown", "unknown"),
+            ("pass_masked", "looked passed, exit code hidden"), ("pass", "passed"))
+
+
+def session_summary(receipts: List[dict]) -> List[str]:
+    """Two lines on the session of the latest receipt: results, then files changed.
+
+    Only ``receipts`` are counted. With no session id on the latest one, it
+    summarises the receipts that have none either.
+    """
+    if not receipts:
+        return []
+    session = (receipts[-1].get("meta") or {}).get("session")
+    runs = [r for r in receipts if (r.get("meta") or {}).get("session") == session]
+    counts: Dict[str, int] = {}
+    paths = set()
+    unnamed = unrecorded = 0
+    for r in runs:
+        meta = r.get("meta") or {}
+        result = meta.get("result", "unknown")
+        counts[result] = counts.get(result, 0) + 1
+        files = meta.get("files")
+        if files is None:
+            unrecorded += 1
+            continue
+        paths.update(f.get("path", "?") for f in files)
+        unnamed += max(0, meta.get("files_total", len(files)) - len(files))
+    known = dict(_SUMMARY)
+    parts = [f"{counts[k]} {label}" for k, label in _SUMMARY if counts.get(k)]
+    parts += [f"{n} {k}" for k, n in counts.items() if k not in known]
+    name = "Latest session" if session else "Runs with no session recorded"
+    lines = [f"{name}: {_plural(len(runs), 'run')} · " + " · ".join(parts)]
+    if unrecorded == len(runs):
+        lines.append("  files: not recorded")
+    else:
+        # Past the per-receipt cap the names are gone, so only a minimum is known.
+        text = ("at least " if unnamed else "") + _plural(len(paths), "different file")
+        text += " changed before these runs"
+        if unrecorded:
+            text += f" (not recorded for {_plural(unrecorded, 'run')})"
+        lines.append(f"  {text}")
+    return lines
+
+
 def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
-                  max_files: int = 10) -> List[str]:
-    """The latest ``limit`` receipts, oldest first, each with the files changed before it."""
+                  max_files: int = 10, all_files: bool = False) -> List[str]:
+    """A summary of the latest session, then the latest ``limit`` receipts, oldest
+    first, each with the files changed before it.
+
+    More than ``max_files`` files are grouped by folder unless ``all_files``. The
+    summary covers the whole session, including runs older than ``limit``.
+    """
     receipts = [r for r in read_ledger(root)
                 if not match or match in _receipt_fields(r)[0]]
-    lines: List[str] = []
+    if not receipts:
+        return []
+    lines = session_summary(receipts)
+    if match:
+        lines[0] += f" (only commands containing {_printable(match)!r})"
+    lines.append("")
+    latest = (receipts[-1].get("meta") or {}).get("session")
+    grouped = False
     for r in receipts[-limit:]:
         cmd, exit_code, result, _, at = _receipt_fields(r)
         meta = r.get("meta") or {}
         shown = " ".join(cmd.split())
         shown = shown if len(shown) <= 100 else shown[:97] + "..."
-        lines.append(f"{result} · exit {'?' if exit_code < 0 else exit_code} · {shown} · {_ago(at)}")
+        other = "" if meta.get("session") == latest else " · other session"
+        lines.append(f"{result} · exit {'?' if exit_code < 0 else exit_code} · {shown} · {_ago(at)}{other}")
         files = meta.get("files")
         if files is None:
             lines.append("    files: not recorded")
@@ -873,13 +978,11 @@ def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
         if not total:
             lines.append(f"    no files changed since the {since}")
             continue
-        lines.append(f"    {total} file{'' if total == 1 else 's'} changed since the {since}:")
-        for f in files[:max_files]:
-            # A file name may contain control characters; never send them to the terminal.
-            path = "".join(c if c.isprintable() else "?" for c in f.get("path", "?"))
-            lines.append(f"      {f.get('change', '?'):<8}  {path}")
-        if total > max_files:
-            lines.append(f"      ... and {total - min(max_files, len(files))} more")
+        lines.append(f"    {_plural(total, 'file')} changed since the {since}:")
+        lines += _file_lines(files, total, max_files, all_files)
+        grouped = grouped or (total > max_files and not all_files)
+    if grouped:
+        lines += ["", "Long lists are grouped by folder. Every file: akf receipts --history --files"]
     return lines
 
 
