@@ -312,6 +312,98 @@ class TestReaders:
         assert rc.tree_hash(str(tmp_path)) is None  # not a git repo
 
 
+class TestFilesPerReceipt:
+    @staticmethod
+    def _files(receipt):
+        return {f["path"]: f["change"] for f in receipt["meta"]["files"]}
+
+    def test_first_receipt_compares_with_last_commit(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / "app.py").write_text("x = 2\n")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        r = rc.read_ledger(str(repo))[0]
+        AKF(**r)
+        assert self._files(r) == {"app.py": "modified"}
+        assert r["meta"]["files_since"] == "last_commit"
+
+    def test_each_receipt_lists_only_changes_since_the_previous(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, event="PostToolUseFailure",
+                                error="Exit code 1\n1 failed"))
+        (repo / "new café.py").write_text("y = 1\n")
+        (repo / "app.py").unlink()
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        rc.handle_hook(_payload("npx tsc --noEmit", repo))
+        failed, fixed, again = rc.read_ledger(str(repo))
+        assert failed["meta"]["files"] == [] and failed["meta"]["result"] == "fail"
+        assert self._files(fixed) == {"new café.py": "added", "app.py": "deleted"}
+        assert fixed["meta"]["files_since"] == "previous_receipt"
+        assert again["meta"]["files_total"] == 0
+
+    def test_committing_does_not_hide_changes(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        (repo / "app.py").write_text("x = 2\n")
+        subprocess.run(["git", "-C", str(repo), "commit", "-qam", "edit"], check=True)
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        assert self._files(rc.read_ledger(str(repo))[1]) == {"app.py": "modified"}
+
+    def test_ignored_files_are_left_out(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / ".gitignore").write_text(".env\n")
+        (repo / ".env").write_text("K=1\n")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        assert ".env" not in self._files(rc.read_ledger(str(repo))[0])
+
+    def test_pruned_previous_tree_falls_back_to_last_commit(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        ledger = repo / ".akf" / "receipts.jsonl"
+        r = json.loads(ledger.read_text())
+        r["meta"]["tree"] = "1" * 40
+        ledger.write_text(json.dumps(r) + "\n")
+        (repo / "app.py").write_text("x = 2\n")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        last = rc.read_ledger(str(repo))[1]
+        assert last["meta"]["files_since"] == "last_commit"
+        assert self._files(last) == {"app.py": "modified"}
+
+    def test_long_lists_are_capped_with_the_real_total(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        for i in range(rc.MAX_FILES + 5):
+            (repo / f"f{i:03}.py").write_text("")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        meta = rc.read_ledger(str(repo))[0]["meta"]
+        assert len(meta["files"]) == rc.MAX_FILES
+        assert meta["files_total"] == rc.MAX_FILES + 5
+        assert f"... and {rc.MAX_FILES - 5} more" in "\n".join(rc.history_lines(str(repo)))
+
+    def test_unknown_is_not_reported_as_no_changes(self, tmp_path):
+        assert rc.changed_files(str(tmp_path), None) is None
+        repo = tmp_path / "empty"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)  # no commit yet
+        (repo / "a.py").write_text("")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="1 passed"))
+        assert "files" not in rc.read_ledger(str(repo))[0]["meta"]
+        assert "files: not recorded" in "\n".join(rc.history_lines(str(repo)))
+
+    def test_cli_history(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        runner = CliRunner()
+        assert runner.invoke(main, ["receipts", "--history"]).exit_code == 2
+        rc.handle_hook(_payload("pytest -q", repo, event="PostToolUseFailure",
+                                error="Exit code 1\n1 failed"))
+        (repo / "app.py").write_text("x = 2\n")
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        out = runner.invoke(main, ["receipts", "--history"])
+        assert out.exit_code == 0
+        assert out.output.index("fail · exit 1") < out.output.index("pass · exit 0")
+        assert "1 file changed since the previous receipt" in out.output
+        assert "modified  app.py" in out.output
+        assert runner.invoke(main, ["receipts", "--history", "--match", "tsc"]).exit_code == 2
+
+
 class TestInstall:
     def test_install_is_idempotent_and_preserves_settings(self, tmp_path):
         repo = _git_repo(tmp_path / "r")

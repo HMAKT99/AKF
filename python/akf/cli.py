@@ -219,7 +219,10 @@ def _receipts_share(rc, logs, no_open) -> None:
 @click.option("--show", type=click.Choice(["masked", "stale", "docs"]), default=None,
               help="List the evidence behind one line of the audit")
 @click.option("--last", "last_", is_flag=True, help="Latest receipt vs the current tree, in one line")
-@click.option("--match", default=None, help="With --last: only receipts whose command contains this")
+@click.option("--history", is_flag=True,
+              help="Recent runs, failed ones included, and the files changed before each")
+@click.option("--match", default=None,
+              help="With --last or --history: only receipts whose command contains this")
 @click.option("--pr", "pr", is_flag=True, help="Markdown receipts block for a pull request")
 @click.option("--install", "do_install", is_flag=True, help="Install the receipt hook and AGENTS.md stanza")
 @click.option("--logs", "logs", type=click.Path(), default=None,
@@ -230,7 +233,7 @@ def _receipts_share(rc, logs, no_open) -> None:
 @click.option("--share", is_flag=True,
               help="Shareable card (PNG + post text) from all your projects' logs")
 @click.option("--no-open", is_flag=True, help="With --share: write the card, don't open a browser")
-def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects, share, no_open) -> None:
+def receipts_cmd(show, last_, history, match, pr, do_install, logs, as_json, all_projects, share, no_open) -> None:
     """What your coding agent claimed vs what it actually ran.
 
     With no options: audit this repo's sessions from every supported coding
@@ -264,6 +267,15 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects
             raise SystemExit(2)
         click.echo(line)
         raise SystemExit(code)
+
+    if history:
+        lines = rc.history_lines(root, match)
+        if not lines:
+            click.echo("No receipts yet. Install the hook: akf receipts --install")
+            raise SystemExit(2)
+        for line in lines:
+            click.echo(line)
+        return
 
     if pr:
         block = rc.pr_block(root)
@@ -326,6 +338,7 @@ def receipts_cmd(show, last_, match, pr, do_install, logs, as_json, all_projects
     if rc.hook_installed(root):
         click.echo("Nothing was written or sent. The receipt hook is on here:")
         click.echo("  akf receipts --last    latest run, and whether it still matches the code")
+        click.echo("  akf receipts --history recent runs, and the files changed before each")
         click.echo("  akf receipts --pr      receipts block for a pull request")
     else:
         click.echo("Nothing was written or sent. Keep exit codes honest from now on:")

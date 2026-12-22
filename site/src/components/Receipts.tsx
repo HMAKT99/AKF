@@ -14,6 +14,7 @@ Claude Code + Cursor logs for all projects (14): 54 sessions, 2025-09-30 → 202
 const KEEP = `akf receipts --share     # your numbers across all projects, as a card to post
 akf receipts --install   # hook records every test/type-check/lint/build run
 akf receipts --last      # pytest -q · exit 0 · pass · tree 3f2a91c (current) · 4m ago
+akf receipts --history   # the last 20 runs, failed ones too, and the files changed before each
 akf receipts --pr        # Markdown block for the PR: what ran, against which tree`;
 
 const points = [

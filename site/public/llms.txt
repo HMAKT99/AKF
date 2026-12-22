@@ -12,6 +12,7 @@ pipx run akf receipts --share    # same audit across all projects, as a shareabl
 akf receipts --show masked       # each finding, with the failing output line
 akf receipts --install           # hook writes an AKF receipt for every test/type-check/lint/build run
 akf receipts --last              # latest run: exit code, and whether its git tree is still current (exit 0 = yes)
+akf receipts --history           # recent runs, failed ones too, and the files changed before each
 akf receipts --pr                # Markdown receipts block for a pull request
 ```
 
