@@ -6,6 +6,7 @@ All transcripts here are synthetic: they mirror the Claude Code JSONL shape
 
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -259,6 +260,77 @@ class TestHook:
         rc.handle_hook(_payload("API_TOKEN=abc123 pytest -q", repo, stdout="1 passed"))
         line = (repo / ".akf" / "receipts.jsonl").read_text()
         assert "abc123" not in line and "API_TOKEN=***" in line
+
+    @pytest.mark.parametrize("cmd, secret", [
+        ("pytest -q --token={s}", "abc123"),
+        ("pytest -q --token {s}", "abc123"),
+        ("pytest --api-key '{s}' -q", "abc 123"),
+        ('pytest --db-password="{s}" -q', "abc 123"),
+        ("pytest --authToken={s}", "abc123"),
+        ("pytest --key {s}", "abc123"),
+        ('API_KEY="{s}" pytest -q', "abc 123"),
+        ("api_key={s} pytest -q", "abc123"),
+        ('bash -c "pytest --token=\\"{s}\\""', "abc123"),
+        ("mvn test -Ddb.password={s}", "abc123"),
+        ("curl -H 'Authorization: Bearer {s}' x && pytest", "abc123"),
+        ("curl -H 'X-Api-Key: {s}' x && pytest", "abc123"),
+        ("curl -d '{{\"password\": \"{s}\"}}' x && pytest", "abc123"),
+        ("curl -u me:{s} x && pytest", "abc123"),
+        ("curl 'http://x/?access_token={s}&a=1' && pytest", "abc123"),
+        ("DATABASE_URL=postgres://me:{s}@db/x pytest", "abc123"),
+        ("pytest {s}", "ghp_" + "a1" * 18),
+        ("pytest {s}", "github_pat_" + "a1" * 20),
+        ("pytest {s}", "sk-" + "proj-" + "a1" * 12),
+        ("pytest {s}", "AKIA" + "A1" * 8),
+        ("pytest {s}", "xoxb-" + "12" * 8),
+        ("pytest {s}", ".".join(["eyJ" + "a1" * 6, "eyJ" + "b2" * 6, "c3" * 8])),
+    ])
+    def test_redacts_secrets_in_flags_headers_and_known_formats(self, cmd, secret):
+        out = rc.redact(cmd.format(s=secret))
+        assert secret not in out and "123" not in out and "***" in out
+        assert rc.redact(out) == out
+
+    @pytest.mark.parametrize("cmd", [
+        "pytest -q tests/test_token.py::test_password -k 'token or secret'",
+        "pytest --max-tokens 100 --token-count=5 --password-file x",
+        "pytest --token=$TOKEN --api-key \"$API_KEY\"",
+        "TOKEN=$(gh auth token) pytest",
+        "pytest --secret -q",
+        "docker run -u 1000:1000 app pytest",
+        "date -u +%H:%M; pytest",
+        "npm run test:token && npx tsc --noEmit",
+        "pytest sk-learn-contrib-extra-tests",
+        "curl http://localhost:3000/a@b && pytest",
+    ])
+    def test_redaction_leaves_ordinary_commands_alone(self, cmd):
+        assert rc.redact(cmd) == cmd
+
+    def test_redaction_is_fast_on_long_commands(self):
+        for blob in ("a" * 200_000, "token" * 40_000, "-" * 200_000, "eyJ" * 60_000,
+                     "a.b-" * 50_000, "\"\\" * 50_000, "://" * 60_000):
+            start = time.perf_counter()
+            rc.redact("cat <<'E'\n" + blob + "\nE\npytest -q")
+            assert time.perf_counter() - start < 2
+
+    def test_old_receipts_are_redacted_when_shown(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        rc.handle_hook(_payload("pytest -q --token=abc123", repo, stdout="1 passed"))
+        ledger = repo / ".akf" / "receipts.jsonl"
+        assert "abc123" not in ledger.read_text()
+        ledger.write_text(ledger.read_text().replace("***", "abc123"))  # saved by 1.7.7
+        monkeypatch.chdir(repo)
+        for opt in ("--pr", "--history", "--last"):
+            out = CliRunner().invoke(main, ["receipts", opt]).output
+            assert "abc123" not in out and "--token=***" in out
+
+    def test_audit_findings_are_redacted(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        logs = tmp_path / "logs"
+        _Log().bash("pytest --token=abc123 | tail -3", "1 failed, password=abc123").write(logs)
+        for opt in (["--show", "masked"], ["--json"]):
+            out = CliRunner().invoke(main, ["receipts", "--logs", str(logs), *opt]).output
+            assert "abc123" not in out and "--token=***" in out
 
     def test_cli_hook_never_fails(self):
         result = CliRunner().invoke(main, ["hook", "receipt"], input="not json")

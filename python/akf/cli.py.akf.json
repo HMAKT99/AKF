@@ -3,13 +3,13 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "cli.py",
-  "generated_at": "2026-12-22T08:15:55.207550+00:00",
+  "generated_at": "2026-12-22T14:53:29.661304+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for python/akf/cli.py",
       "t": 0.7,
-      "id": "11861dd8",
+      "id": "1831b270",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -17,31 +17,31 @@
       "evidence": [
         {
           "type": "test_pass",
-          "detail": "2186/2186 tests passed",
-          "at": "2026-12-22T08:15:55.175780+00:00",
+          "detail": "2221/2221 tests passed",
+          "at": "2026-12-22T14:53:29.628037+00:00",
           "metrics": {
-            "tests_passed": 2186.0,
-            "tests_total": 2186.0
+            "tests_passed": 2221.0,
+            "tests_total": 2221.0
           }
         }
       ]
     }
   ],
-  "id": "akf-44e3d9c05a90",
+  "id": "akf-63cd73a0a765",
   "agent": "claude-code",
-  "at": "2026-12-22T08:15:55.176181+00:00",
+  "at": "2026-12-22T14:53:29.628954+00:00",
   "label": "internal",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:1e962312d3fad01a",
+  "hash": "sha256:a5bb4cb5deb0ef24",
   "meta": {
-    "content_hash": "sha256:1e962312d3fad01a",
+    "content_hash": "sha256:a5bb4cb5deb0ef24",
     "deps": {
       "core.py": "sha256:036dba5ba7954234",
       "models.py": "sha256:c2c74d7d71039ac5",
       "provenance.py": "sha256:5db0a3edfc8da797",
       "trust.py": "sha256:8d5093faf85da524",
-      "__init__.py": "sha256:81da5550ed473de1",
+      "__init__.py": "sha256:4680ac10dcb01c80",
       "check.py": "sha256:fee2e963dcd8029e",
       "verify.py": "sha256:64528a49fa9db7f4",
       "transform.py": "sha256:f1341c1bb9e9ce63",
@@ -59,11 +59,11 @@
       "agent_card.py": "sha256:af78879ccb227382",
       "a2a_bridge.py": "sha256:e83a62133e084ec6",
       "git_ops.py": "sha256:2cf5cb8bce647f19",
-      "receipts.py": "sha256:24fa238abebf8b12",
+      "receipts.py": "sha256:ff0afd9d9a28a69d",
       "presets.py": "sha256:7b3541f0b7c3e31a",
       "daemon.py": "sha256:55d896e12d059d1f"
     }
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:1e962312d3fad01a19d7b63359537a56acdeeec88765a6818fca1c7a56f442bc"
+  "integrity_hash": "sha256:a5bb4cb5deb0ef24e3618c56239e61a0a2901c83c8e3ca0126d4b55ba334d332"
 }
