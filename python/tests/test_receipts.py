@@ -553,6 +553,32 @@ class TestHistorySummary:
         lines = rc._file_lines(files, 13, 10, False)
         assert len(lines) == 11 and lines[-1].strip() == "3  in 3 more folders"
 
+    def test_files_shared_with_another_session_are_labelled(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        (repo / "a.py").write_text("a")  # session A's edit
+        (repo / "b.py").write_text("b")  # session B's edit, made before A runs its tests
+        self._run(repo, "A", stdout="3 passed")
+        assert "another session" not in "\n".join(rc.history_lines(str(repo)))  # no sign of B yet
+        self._run(repo, "B", stdout="3 passed")
+        lines = rc.history_lines(str(repo))
+        assert sum("another session ran here too" in x for x in lines) == 2
+        assert "may include their changes" in lines[2] and lines[3] == ""
+        assert "another session ran here too" in "\n".join(rc.history_lines(str(repo), match="pytest"))
+
+    def test_one_session_is_not_labelled(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        for _ in range(3):
+            self._run(repo, stdout="3 passed")
+        assert "session ran" not in "\n".join(rc.history_lines(str(repo)))
+
+    def test_a_much_later_session_does_not_label_the_earlier_one(self):
+        def r(session, at):
+            return {"at": at, "meta": {"session": session}}
+        assert rc._shared_with_other_sessions([
+            r("A", "2026-12-01T10:00:00+00:00"), r("A", "2026-12-01T11:00:00+00:00"),
+            r("B", "2026-12-02T10:00:00+00:00"), r("B", "2026-12-02T10:01:00+00:00"),
+            r(None, "bad date")]) == [False, False, True, False, False]
+
 
 class TestInstall:
     def test_install_is_idempotent_and_preserves_settings(self, tmp_path):

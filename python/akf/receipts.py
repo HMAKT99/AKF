@@ -36,7 +36,7 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -980,6 +980,38 @@ def session_summary(receipts: List[dict]) -> List[str]:
     return lines
 
 
+_NEARBY = timedelta(hours=1)
+
+
+def _shared_with_other_sessions(receipts: List[dict]) -> List[bool]:
+    """For each receipt of the whole ledger: may its file list mix sessions?
+
+    A list holds every change in the folder since the previous receipt, whoever
+    made it. So it may be mixed when that receipt came from another session, or
+    when another session's next receipt follows within an hour (that session was
+    probably already editing). A session that never ran a check leaves no trace,
+    and subagents share their parent's session, so neither is noticed.
+    """
+    def info(r):
+        try:
+            at = datetime.fromisoformat(r.get("at", "").replace("Z", "+00:00"))
+        except (ValueError, AttributeError):
+            at = None
+        return (r.get("meta") or {}).get("session"), at
+
+    infos = [info(r) for r in receipts]
+    out = []
+    for i, (session, at) in enumerate(infos):
+        before = infos[i - 1][0] if i else None
+        after, after_at = infos[i + 1] if i + 1 < len(infos) else (None, None)
+        near = (at is not None and after_at is not None
+                and (at.tzinfo is None) == (after_at.tzinfo is None)
+                and after_at - at <= _NEARBY)
+        out.append(bool(session) and (bool(before) and before != session
+                                      or bool(after) and after != session and near))
+    return out
+
+
 def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
                   max_files: int = 10, all_files: bool = False) -> List[str]:
     """A summary of the latest session, then the latest ``limit`` receipts, oldest
@@ -988,17 +1020,22 @@ def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
     More than ``max_files`` files are grouped by folder unless ``all_files``. The
     summary covers the whole session, including runs older than ``limit``.
     """
-    receipts = [r for r in read_ledger(root)
-                if not match or match in _receipt_fields(r)[0]]
-    if not receipts:
+    ledger = read_ledger(root)
+    pairs = [(r, mixed) for r, mixed in zip(ledger, _shared_with_other_sessions(ledger))
+             if not match or match in _receipt_fields(r)[0]]
+    if not pairs:
         return []
+    receipts = [r for r, _ in pairs]
     lines = session_summary(receipts)
     if match:
         lines[0] += f" (only commands containing {_printable(match)!r})"
     lines.append("")
     latest = (receipts[-1].get("meta") or {}).get("session")
     grouped = False
-    for r in receipts[-limit:]:
+    if any(mixed and (r.get("meta") or {}).get("session") == latest
+           and (r.get("meta") or {}).get("files") is not None for r, mixed in pairs):
+        lines.insert(-1, "  Other sessions ran in this folder too, so these files may include their changes")
+    for r, mixed in pairs[-limit:]:
         cmd, exit_code, result, _, at = _receipt_fields(r)
         meta = r.get("meta") or {}
         shown = " ".join(cmd.split())
@@ -1011,10 +1048,11 @@ def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
             continue
         total = meta.get("files_total", len(files))
         since = "last commit" if meta.get("files_since") == "last_commit" else "previous receipt"
+        note = " (another session ran here too: may include its changes, or miss some)" if mixed else ""
         if not total:
-            lines.append(f"    no files changed since the {since}")
+            lines.append(f"    no files changed since the {since}{note}")
             continue
-        lines.append(f"    {_plural(total, 'file')} changed since the {since}:")
+        lines.append(f"    {_plural(total, 'file')} changed since the {since}{note}:")
         lines += _file_lines(files, total, max_files, all_files)
         grouped = grouped or (total > max_files and not all_files)
     if grouped:

@@ -1584,7 +1584,7 @@ def sign_cmd(file, key_path, signer):
               help="Public key path (default: ~/.akf/keys/default.pub.pem)")
 def verify_cmd(file, key_path):
     """Verify the signature on an .akf file."""
-    from .signing import verify as akf_verify
+    from .signing import signer_is_protected
 
     if key_path is None:
         key_path = str(Path.home() / ".akf" / "keys" / "default.pub.pem")
@@ -1594,12 +1594,16 @@ def verify_cmd(file, key_path):
 
     unit = _load_akf_file(file, "verify")
     try:
-        akf_verify(unit, key_path)
+        protected = signer_is_protected(unit, key_path)
         click.secho(f"Signature valid", fg="green")
         if unit.signed_by:
             click.echo(f"  Signed by: {unit.signed_by}")
         if unit.signed_at:
             click.echo(f"  Signed at: {unit.signed_at}")
+        if not protected:
+            click.secho("  Signer and date are NOT covered by this older signature (AKF 1.7.8 or "
+                        "earlier): anyone could have changed them. Sign the file again to protect them.",
+                        fg="yellow")
     except ValueError as e:
         click.secho(f"Verification failed: {e}", fg="red")
         sys.exit(1)
