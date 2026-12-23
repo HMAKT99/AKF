@@ -19,7 +19,8 @@ Three jobs, all local and read-only unless told otherwise:
    verification run to ``.akf/receipts.jsonl``: the command, its exit code,
    whether its status was masked, the git tree it ran against, and the files
    that changed since the previous receipt. The hook writes the receipt from
-   the harness record. The model never writes it.
+   the harness record, not from what the model says. The file is unsigned: an
+   agent with shell access could still edit it.
 
 3. Reading receipts (``--last``, ``--history``, ``--pr``). The latest receipt,
    and whether the tree it verified is still the current tree; or every recent
@@ -1037,7 +1038,7 @@ def pr_block(root: str, limit: int = 8) -> Optional[str]:
         rows.append(f"| `{cell}` | {exit_code} | {result} | {where} | {_ago(at)} |")
     return "\n".join([
         "### Verification receipts",
-        "Recorded by a hook from the harness, not written by the agent.",
+        "Recorded by a local hook from the harness, not from the agent's summary. Unsigned: re-run to confirm.",
         "",
         "| command | exit | result | tree | when |",
         "|---|---|---|---|---|",

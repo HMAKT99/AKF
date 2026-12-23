@@ -89,7 +89,7 @@ const steps = [
   },
   {
     title: 'Keep receipts',
-    description: 'A hook records every test, type-check and build run as an AKF receipt. The model never writes them.',
+    description: 'A hook records every test, type-check and build run as an AKF receipt, so you don’t rely on the model’s own summary.',
     code: 'akf receipts --install',
     icon: (
       <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>

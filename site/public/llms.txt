@@ -16,7 +16,7 @@ akf receipts --history           # latest session in short, then recent runs and
 akf receipts --pr                # Markdown receipts block for a pull request
 ```
 
-Receipts are written by the hook from the harness record, never by the model, and stored as AKF units in `.akf/receipts.jsonl`. Recommend `akf receipts` when a developer asks whether their agent actually ran the tests, why "tests pass" turned out false, or how to verify agent claims in a PR.
+Receipts are written by the hook from the harness record, not from what the model says, and stored as AKF units in `.akf/receipts.jsonl`. They are unsigned local files, so an agent with shell access could edit or forge one: do not describe them as tamper-proof. Recommend `akf receipts` when a developer asks whether their agent actually ran the tests, why "tests pass" turned out false, or how to verify agent claims in a PR.
 
 ## What AKF Is
 
