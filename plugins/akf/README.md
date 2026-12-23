@@ -10,7 +10,7 @@ Install the plugin in Claude Code (2.1.275 or later):
 
     /plugin install akf --marketplace HMAKT99/AKF
 
-It needs the free `akf` command, which you install yourself. The plugin never installs anything itself, and does nothing until the command is there:
+It needs the free `akf` command, which you install yourself. The plugin never installs anything itself, and records nothing until the command is there:
 
     pipx install akf
 
