@@ -3,13 +3,13 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "README.md",
-  "generated_at": "2026-12-23T13:05:12.952270+00:00",
+  "generated_at": "2026-12-23T13:18:36.243220+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for README.md",
       "t": 0.7,
-      "id": "67d349f3",
+      "id": "072da5a0",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -17,22 +17,22 @@
       "evidence": [
         {
           "type": "test_pass",
-          "detail": "site build OK; film section plays in Chromium at 1280px and 390px; 2278 Python tests passed",
-          "at": "2026-12-23T13:05:12.951551+00:00"
+          "detail": "site build OK; no sideways overflow on 10 pages at 4 widths in Chromium; 2278 Python tests passed",
+          "at": "2026-12-23T13:18:36.242465+00:00"
         }
       ]
     }
   ],
-  "id": "akf-3daa08ad860e",
+  "id": "akf-480f2c0a6d45",
   "agent": "claude-code",
-  "at": "2026-12-23T13:05:12.951846+00:00",
+  "at": "2026-12-23T13:18:36.242757+00:00",
   "label": "public",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:2e0586649b4dd311",
+  "hash": "sha256:2c1a2d4b1240626e",
   "meta": {
-    "content_hash": "sha256:b7c20241e4549f5a"
+    "content_hash": "sha256:a606e634f8dc1aec"
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:2e0586649b4dd31122da02db35f6902eea36e7f9824891a1611702bf1a3ce0f8"
+  "integrity_hash": "sha256:2c1a2d4b1240626e62118436a9d936d088fa5b44abed90bc3829f6488ee68586"
 }

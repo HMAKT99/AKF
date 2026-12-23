@@ -2,13 +2,13 @@ import SectionHeading from '../ui/SectionHeading';
 import CodeBlock from '../ui/CodeBlock';
 
 const AUDIT = `$ pipx run akf receipts --all   # or: uvx akf receipts --all
-Claude Code + Cursor logs for all projects (14): 54 sessions, 2025-09-30 → 2026-12-21
+Claude Code + Cursor logs for all projects (14): 53 sessions, 2025-09-30 → 2026-12-23
 
-  Verification runs ............................ 1410
-    exit status hidden (pipe or ||, no pipefail)  1287 (91%)
-    printed failures but exited 0 ............... 225   → akf receipts --show masked
+  Verification runs ............................ 1454
+    exit status hidden (pipe or ||, no pipefail)  1328 (91%)
+    printed failures but exited 0 ............... 233   → akf receipts --show masked
   "tests pass" claims after code changed since
-    the last passing run (preview, check each) .. 93   → akf receipts --show stale
+    the last passing run (preview, check each) .. 104   → akf receipts --show stale
   Agent-doc paths deleted from the repo ......... 0`;
 
 const KEEP = `akf receipts --share     # your numbers across all projects, as a card to post
@@ -56,7 +56,7 @@ export default function Receipts() {
         <CodeBlock code={AUDIT} filename="terminal" />
 
         <p className="mt-4 text-sm text-text-secondary text-center">
-          225 runs printed failures but reported success, because a pipe hid the exit code.
+          233 runs printed failures but still exited 0, so they looked like a pass.
         </p>
 
         <p className="mt-6 text-sm text-text-secondary text-center max-w-3xl mx-auto">
