@@ -22,6 +22,11 @@
 </p>
 
 <p align="center">
+  <a href="https://akf.dev/#film"><img src="docs/images/film.jpg" alt="Watch AKF in 32 seconds: from one hidden test failure to the AI native file format" width="760" /></a>
+  <br/><sub><a href="https://akf.dev/#film">▶ Watch AKF in 32 seconds</a></sub>
+</p>
+
+<p align="center">
   <img src="docs/images/demo.gif" alt="akf receipts: audit your coding agents' test runs, then share the numbers" width="760" />
 </p>
 

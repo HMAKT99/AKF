@@ -1,33 +1,38 @@
 {
   "akf": "1.0",
+  "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "App.tsx",
-  "generated_at": "2026-03-18T04:16:19.610766+00:00",
+  "generated_at": "2026-12-23T13:05:13.150404+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for site/src/App.tsx",
       "t": 0.7,
-      "id": "47329f52",
+      "id": "1629aafb",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
       "ai": true,
       "evidence": [
         {
-          "type": "other",
-          "detail": "added certify route",
-          "at": "2026-03-18T04:16:19.610490+00:00"
+          "type": "test_pass",
+          "detail": "site build OK; film section plays in Chromium at 1280px and 390px; 2278 Python tests passed",
+          "at": "2026-12-23T13:05:13.149951+00:00"
         }
       ]
     }
   ],
-  "id": "akf-2249078aa8e2",
+  "id": "akf-fb80cd62f059",
   "agent": "claude-code",
-  "at": "2026-03-18T04:16:19.610698+00:00",
-  "label": "internal",
+  "at": "2026-12-23T13:05:13.150258+00:00",
+  "label": "public",
   "inherit": true,
   "ext": false,
+  "hash": "sha256:088c88adf65e9c47",
+  "meta": {
+    "content_hash": "sha256:088c88adf65e9c47"
+  },
   "sv": "1.1",
-  "integrity_hash": "sha256:f8168b231781fa15e8d4ae159b6636460b83ad7216d964a32bff7360ed1c4a04"
+  "integrity_hash": "sha256:088c88adf65e9c47e794223a89095b12d21312a32d3f5b4535c2e7e25e4c7d78"
 }
