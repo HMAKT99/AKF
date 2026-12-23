@@ -12,6 +12,10 @@ from typing import Optional, Tuple
 
 from .models import AKF
 
+# The last release whose signatures left out the signer and date. A fixed fact:
+# do not change it when bumping the version.
+LAST_UNPROTECTED = "1.7.8"
+
 # Left out of the signed bytes up to 1.7.8 (see _canonical_bytes)
 _SIGNATURE_FIELDS = {"signature", "signature_algorithm", "public_key_id", "signed_at", "signed_by",
                      "sig", "sig_algo", "key_id", "sig_at", "sig_by"}
