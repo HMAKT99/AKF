@@ -227,6 +227,8 @@ def _receipts_share(rc, logs, no_open) -> None:
               help="With --last or --history: only receipts whose command contains this")
 @click.option("--pr", "pr", is_flag=True, help="Markdown receipts block for a pull request")
 @click.option("--install", "do_install", is_flag=True, help="Install the receipt hook and AGENTS.md stanza")
+@click.option("--record", "record", metavar="COMMAND", default=None,
+              help="Also record this command as a check in this project, e.g. ./smoke.sh")
 @click.option("--logs", "logs", type=click.Path(), default=None,
               help="A Claude Code session log directory to audit instead")
 @click.option("--json", "as_json", is_flag=True, help="Output the audit as JSON")
@@ -235,7 +237,7 @@ def _receipts_share(rc, logs, no_open) -> None:
 @click.option("--share", is_flag=True,
               help="Shareable card (PNG + post text) from all your projects' logs")
 @click.option("--no-open", is_flag=True, help="With --share: write the card, don't open a browser")
-def receipts_cmd(show, last_, history, all_files, match, pr, do_install, logs, as_json, all_projects, share, no_open) -> None:
+def receipts_cmd(show, last_, history, all_files, match, pr, do_install, record, logs, as_json, all_projects, share, no_open) -> None:
     """What your coding agent claimed vs what it actually ran.
 
     With no options: audit this repo's sessions from every supported coding
@@ -262,10 +264,29 @@ def receipts_cmd(show, last_, history, all_files, match, pr, do_install, logs, a
         click.echo("(git-ignored by default). Try: akf receipts --last")
         return
 
+    if record is not None:
+        if git_root is None:
+            click.secho("  akf receipts needs a git repository. Run `git init` here first.", fg="red")
+            raise SystemExit(1)
+        try:
+            check, added = rc.add_check(root, record)
+        except ValueError as e:
+            click.secho(f"  Not added: {e}", fg="red")
+            raise SystemExit(1)
+        if not added:
+            click.echo(f"Already recorded, nothing to add: {check}")
+        else:
+            click.secho(f"  added     {check}  (in {rc.CONFIG})", fg="green")
+            click.echo("Runs of it are recorded from now on, with or without more arguments.")
+        if not rc.hook_installed(root):
+            click.echo("Recording is not turned on here yet: akf receipts --install")
+        click.echo(f'Check it: akf receipts --last --match "{check}"')
+        return
+
     if last_:
         line, code = rc.last_status(root, match)
         if line is None:
-            click.echo("No receipts yet. Install the hook: akf receipts --install")
+            click.echo(rc.nothing_found(root, match))
             raise SystemExit(2)
         click.echo(line)
         raise SystemExit(code)
@@ -273,7 +294,7 @@ def receipts_cmd(show, last_, history, all_files, match, pr, do_install, logs, a
     if history:
         lines = rc.history_lines(root, match, all_files=all_files)
         if not lines:
-            click.echo("No receipts yet. Install the hook: akf receipts --install")
+            click.echo(rc.nothing_found(root, match))
             raise SystemExit(2)
         for line in lines:
             click.echo(line)

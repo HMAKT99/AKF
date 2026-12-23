@@ -79,6 +79,13 @@ class TestDetectRun:
         ("npm run build", "build"),
         ("go test ./...", "test"),
         ("gh pr checks 12", "ci"),
+        ("npm run e2e", "test"),
+        ("npm run e2e:staging", "test"),
+        ("pnpm --filter web run smoke", "test"),
+        ("yarn e2e --headed", "test"),
+        ("npx cypress run --browser chrome", "test"),
+        ("newman run api.json -e staging.json", "test"),
+        ("make smoke", "test"),
     ])
     def test_recognises_runners(self, cmd, kind):
         shape = rc.detect_run(cmd)
@@ -87,6 +94,8 @@ class TestDetectRun:
     @pytest.mark.parametrize("cmd", [
         "ls -la", "git status", "cat pytest.ini", "echo 'run pytest later'",
         "sed -i 's/pytest -q/pytest -x/' Makefile", 'python -c "print(\'npm test\')"',
+        "npm install e2e", "npx cypress open", "npm run e2e:ui", "npm run e2e:install",
+        "npm run e2e-setup", "npm run smoke-report", "./smoke.sh", "make smoke-clean",
     ])
     def test_ignores_non_runs(self, cmd):
         assert rc.detect_run(cmd) is None
@@ -382,6 +391,103 @@ class TestReaders:
 
     def test_tree_hash_unknown_when_git_fails(self, tmp_path):
         assert rc.tree_hash(str(tmp_path)) is None  # not a git repo
+
+
+class TestProjectChecks:
+    """`akf receipts --record`: a project names its own check command."""
+
+    def _cli(self, *args):
+        return CliRunner().invoke(main, ["receipts", *args])
+
+    @pytest.fixture
+    def repo(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        monkeypatch.chdir(repo)
+        return repo
+
+    def test_unknown_script_is_recorded_only_after_adding_it(self, repo):
+        rc.handle_hook(_payload("./smoke.sh", repo, stdout="ok"))
+        assert rc.read_ledger(str(repo)) == []
+        assert self._cli("--record", "./smoke.sh").exit_code == 0
+        rc.handle_hook(_payload("BASE=x ./smoke.sh --env staging", repo, stdout="ok"))
+        r, = rc.read_ledger(str(repo))
+        AKF(**r)
+        assert r["meta"]["kinds"] == ["check"]
+        assert r["claims"][0]["evidence"][0]["type"] == "check_pass"
+        assert self._cli("--last", "--match", "smoke.sh").exit_code == 0
+        (repo / "app.py").write_text("x = 9\n")
+        assert self._cli("--last", "--match", "smoke.sh").exit_code == 1
+
+    def test_failed_and_masked_runs_are_not_ok(self, repo):
+        self._cli("--record", "./smoke.sh")
+        rc.handle_hook(_payload("./smoke.sh", repo, event="PostToolUseFailure", error="Exit code 1\nno"))
+        assert self._cli("--last").exit_code == 1
+        assert rc.handle_hook(_payload("./smoke.sh | tail -3", repo, stdout="1 failed")) is not None
+        assert self._cli("--last").exit_code == 1
+
+    @pytest.mark.parametrize("cmd,expected", [
+        ("./smoke.sh", True), ("cd app && ./smoke.sh", True), ("(./smoke.sh)", True),
+        ("./smoke.sh   --fast", True), ("./smoke.sh 2>&1 | tail", True),
+        ("./smoke.sh.bak", False), ("cat ./smoke.sh", False), ("echo './smoke.sh'", False),
+        ("chmod +x ./smoke.sh", False),
+    ])
+    def test_matches_whole_words_at_the_start(self, cmd, expected):
+        assert (rc.detect_run(cmd, ["./smoke.sh"]) is not None) is expected
+
+    def test_keeps_other_settings_and_does_not_add_twice(self, repo):
+        (repo / ".akf").mkdir()
+        cfg = repo / ".akf" / "config.json"
+        cfg.write_text('{"agent": "a", "rules": [1]}')
+        self._cli("--record", "./smoke.sh")
+        assert "Already recorded" in self._cli("--record", " ./smoke.sh ").output
+        self._cli("--record", "./b.sh")
+        assert json.loads(cfg.read_text()) == {
+            "agent": "a", "rules": [1], "receipts": {"checks": ["./smoke.sh", "./b.sh"]}}
+
+    def test_known_command_needs_no_adding(self, repo):
+        assert "Already recorded" in self._cli("--record", "npm run test:staging").output
+        assert not (repo / ".akf" / "config.json").exists()
+
+    def test_stays_out_of_git_status(self, repo):
+        self._cli("--record", "./smoke.sh")
+        assert ".akf" not in subprocess.run(["git", "status", "--porcelain"], cwd=repo,
+                                            capture_output=True, text=True).stdout
+
+    @pytest.mark.parametrize("command", ["", "  ", "a && b", "a | tail", "./s 'x y'", "./s $ENV", "a\nb"])
+    def test_refuses_what_it_cannot_match(self, repo, command):
+        result = self._cli("--record", command)
+        assert result.exit_code == 1 and "Not added" in result.output
+        assert not (repo / ".akf").exists()
+
+    @pytest.mark.parametrize("content", [
+        "not json", "[]", "3", '{"receipts": []}', '{"receipts": {"checks": "x"}}'])
+    def test_damaged_config_is_left_alone_and_never_breaks_the_hook(self, repo, content):
+        (repo / ".akf").mkdir()
+        cfg = repo / ".akf" / "config.json"
+        cfg.write_text(content)
+        assert self._cli("--record", "./smoke.sh").exit_code == 1
+        assert cfg.read_text() == content
+        rc.handle_hook(_payload("pytest -q", repo, stdout="3 passed"))
+        assert len(rc.read_ledger(str(repo))) == 1
+
+    def test_odd_entries_are_ignored(self, repo):
+        (repo / ".akf").mkdir()
+        (repo / ".akf" / "config.json").write_text('{"receipts": {"checks": [1, null, "", "./a.sh"]}}')
+        assert rc.project_checks(str(repo)) == ["./a.sh"]
+
+    def test_needs_a_git_repository(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        assert self._cli("--record", "./smoke.sh").exit_code == 1
+
+    @pytest.mark.parametrize("flag", ["--last", "--history"])
+    def test_no_matching_run_names_the_latest_one(self, repo, flag):
+        assert "No receipts yet" in self._cli(flag, "--match", "staging").output
+        rc.handle_hook(_payload("npm test", repo, stdout="3 passed"))
+        result = self._cli(flag, "--match", "staging")
+        assert result.exit_code == 2
+        assert "No recorded run contains 'staging'" in result.output
+        assert "Latest recorded run: npm test" in result.output
+        assert "--install" not in result.output
 
 
 class TestFilesPerReceipt:

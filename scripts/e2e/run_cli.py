@@ -226,6 +226,14 @@ def repo_level(r: Runner) -> None:
     r.run("hook receipt pass", ["hook", "receipt"], cwd=repo, stdin=json.dumps(payload))
     r.run("receipts --last current", ["receipts", "--last"], cwd=repo, contains="(current)")
     r.run("receipts --pr", ["receipts", "--pr"], cwd=repo, contains="Verification receipts")
+    r.run("receipts --match without a matching run", ["receipts", "--last", "--match", "smoke"], cwd=repo,
+          ok=(2,), contains="No recorded run contains")
+    r.run("receipts --record", ["receipts", "--record", "./smoke.sh"], cwd=repo, contains="added")
+    payload["tool_input"]["command"] = "./smoke.sh --env staging"
+    payload["tool_response"]["stdout"] = "ok"
+    r.run("hook receipt for a project check", ["hook", "receipt"], cwd=repo, stdin=json.dumps(payload))
+    r.run("receipts --match project check", ["receipts", "--last", "--match", "./smoke.sh"], cwd=repo,
+          contains="(current)")
     (repo / "new.py").write_text("x = 1\n")
     r.run("receipts --last stale after edit", ["receipts", "--last"], cwd=repo, ok=(1,), contains="STALE")
     status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout

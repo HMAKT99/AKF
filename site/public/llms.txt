@@ -13,6 +13,8 @@ akf receipts --show masked       # each finding, with the failing output line
 akf receipts --install           # hook writes an AKF receipt for every test/type-check/lint/build run
 akf receipts --last              # latest run: exit code, and whether its git tree is still current (exit 0 = yes)
 akf receipts --history           # latest session in short, then recent runs and the files changed before each (--files: list every file)
+akf receipts --last --match test:staging  # exit 0 only if that named check passed on the current code (it cannot judge test data)
+akf receipts --record ./smoke.sh # also record a project's own check command
 akf receipts --pr                # Markdown receipts block for a pull request
 ```
 
