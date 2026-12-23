@@ -6,26 +6,24 @@ akf:
   claims:
     - c: Trust metadata for plugins/akf/skills/akf/SKILL.md
       t: 0.7
-      id: c464223c
+      id: 9c15877d
       src: unspecified
-      tier: 3
+      tier: 5
       ver: false
       ai: true
-      decay: 365
-      kind: skill
       evidence:
-        - type: human_review
-          detail: "reviewed by @HMAKT99"
-          at: "2026-12-19T16:40:57.054043+00:00"
-  id: "akf-7efe66123a2d"
+        - type: other
+          detail: "claude plugin validate: passed"
+          at: "2026-12-23T11:55:09.834250+00:00"
+  id: "akf-69fcea4b7d14"
   agent: "claude-code"
-  at: "2026-12-19T16:40:57.054396+00:00"
+  at: "2026-12-23T11:55:09.835819+00:00"
   label: public
   inherit: true
   ext: false
-  hash: "sha256:e35159b840da39cb"
+  hash: "sha256:d2ef67961b62a163"
   meta:
-    content_hash: "sha256:2d9b50812bb6d27f"
+    content_hash: "sha256:727959835fcc0f88"
   sv: "1.1"
 ---
 
@@ -76,7 +74,7 @@ akf check downloaded-skill.md               # STALE = not the file the publisher
 
 ## Setup
 
-If `akf` isn't installed: `pip install akf` (or `pipx install akf`), then `akf init` in the project to wire git hooks. `akf doctor` diagnoses PATH issues.
+If the `akf` command isn't found, don't install it yourself: tell the user that this plugin needs it and that the setup steps are in the plugin's README. `akf doctor` diagnoses PATH issues.
 
 ### Falsifiable evidence (v1.6)
 
