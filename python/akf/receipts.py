@@ -57,6 +57,13 @@ _RUN_RULES = [
     ("test", r"(go|cargo|swift|deno|dotnet)\s+test\b"),
     ("test", r"node\s+--test\b"),
     ("test", r"make\s+(test|check|tests)\b"),
+    # End-to-end checks: only names that run and finish, so not `cypress open`,
+    # `e2e:ui` or `e2e:install`.
+    ("test", r"(npm|pnpm|yarn|bun)\s+" + _SCOPE + r"(run\s+)?(e2e|smoke)"
+             r"(?!:(open|ui|install|setup|report|codegen|debug)\b)(:[\w:.-]+)?(?=\s|$)"),
+    ("test", r"(npx\s+|pnpm\s+(exec\s+)?|yarn\s+|bunx\s+)?"
+             r"(cypress\s+run|newman\s+run|wdio\s+run|detox\s+test|maestro\s+test)(?=\s|$)"),
+    ("test", r"make\s+(e2e|smoke)(?=\s|$)"),
     ("test", r"(\./)?gradlew?\s+test\b|mvn\s+test\b"),
     ("typecheck", r"(npx\s+|pnpm\s+(exec\s+)?|yarn\s+)?(tsc|vue-tsc)\b"),
     ("typecheck", r"(python[\d.]*\s+-m\s+)?(mypy|pyright)\b"),
@@ -122,8 +129,20 @@ def _strip_prefix(seg: str) -> str:
     return seg
 
 
-def detect_run(cmd: str) -> Optional[RunShape]:
+def _normal_check(command: str) -> str:
+    return " ".join(_strip_prefix(command).split())
+
+
+def _is_check(seg: str, checks: Iterable[str]) -> bool:
+    seg = " ".join(seg.split())
+    return any(seg == c or seg.startswith(c + " ") for c in checks)
+
+
+def detect_run(cmd: str, checks: Iterable[str] = ()) -> Optional[RunShape]:
     """Classify a shell command as a verification run, or None.
+
+    ``checks`` are the project's own commands (see ``project_checks``); they get
+    the kind "check" and also match when more arguments follow.
 
     ``masked`` means the shell's exit status is not the runner's: the runner
     is piped into another command, or followed by ``|| ...`` / ``; ...``,
@@ -146,8 +165,10 @@ def detect_run(cmd: str) -> Optional[RunShape]:
             pipefail_before = True
         if not s or s.startswith("cd "):
             continue
-        for kind, rx in _RUN_RULES_RX:
-            if rx.search(s):
+        # A closing bracket of a subshell is not part of the project's command.
+        own = [("check", None)] if checks and _is_check(s.rstrip(") "), checks) else []
+        for kind, rx in _RUN_RULES_RX + own:
+            if rx is None or rx.search(s):
                 if kind not in kinds:
                     kinds.append(kind)
                 run_segs.append(s)
@@ -579,7 +600,7 @@ def dead_doc_refs(repo_root: str) -> List[Finding]:
 # ---------------------------------------------------------------------------
 
 _EVIDENCE_TYPE = {"test": "test_pass", "typecheck": "type_check", "lint": "lint_clean",
-                  "build": "build_pass", "ci": "ci_pass"}
+                  "build": "build_pass", "ci": "ci_pass", "check": "check_pass"}
 # Every pattern starts at a word edge (lookbehind), so a long heredoc or base64
 # blob costs linear time. This is best effort: it knows common names and token
 # formats, not every possible secret.
@@ -757,14 +778,78 @@ def hook_installed(root: str) -> bool:
     return (Path(root) / LEDGER).exists()
 
 
-def append_receipt(root: str, receipt: dict) -> Path:
-    path = Path(root) / LEDGER
-    path.parent.mkdir(parents=True, exist_ok=True)
-    gitignore = path.parent / ".gitignore"
+CONFIG = Path(".akf") / "config.json"
+
+
+def project_checks(root: str) -> List[str]:
+    """The project's own check commands, from ``receipts.checks`` in .akf/config.json.
+
+    The hook reads this on every command, so a missing or damaged file means none.
+    """
+    try:
+        checks = json.loads((Path(root) / CONFIG).read_text(encoding="utf-8"))["receipts"]["checks"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    if not isinstance(checks, list):
+        return []
+    return [c for c in (_normal_check(c) for c in checks if isinstance(c, str)) if c]
+
+
+def add_check(root: str, command: str) -> Tuple[str, bool]:
+    """Record ``command`` from now on. Returns (command as stored, newly added).
+
+    Raises ValueError, leaving the file untouched, when it cannot be stored.
+    """
+    check = _normal_check(command)
+    if not check:
+        raise ValueError("give the command to record, for example ./smoke.sh")
+    if re.search(r"['\"|&;<>()`$\n]", command.strip()):
+        raise ValueError("give one plain command, without quotes, variables, pipes or &&. "
+                         "Extra arguments are matched anyway: ./smoke.sh also covers ./smoke.sh --env staging")
+    if detect_run(check):
+        return check, False
+    path = Path(root) / CONFIG
+    config: dict = {}
+    if path.exists():
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError(f"{CONFIG} is not valid JSON; left untouched") from None
+    section = config.setdefault("receipts", {}) if isinstance(config, dict) else None
+    checks = section.setdefault("checks", []) if isinstance(section, dict) else None
+    if not isinstance(checks, list):
+        raise ValueError(f"{CONFIG} has an unexpected layout; left untouched")
+    if check in project_checks(root):
+        return check, False
+    checks.append(check)
+    _prepare_folder(path.parent)
+    path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return check, True
+
+
+def nothing_found(root: str, match: Optional[str] = None) -> str:
+    """Why --last or --history has nothing to show."""
+    last = last_line(root) if match else None
+    if last is None:
+        return "No receipts yet. Install the hook: akf receipts --install"
+    return (f"No recorded run contains {_printable(match or '')!r}.\n"
+            f"Latest recorded run: {last}\n"
+            "If that command did run, AKF may not know it is a check. Record it from now on:\n"
+            '  akf receipts --record "<command>"')
+
+
+def _prepare_folder(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    gitignore = folder / ".gitignore"
     # Receipts hold local commands; keep the whole .akf/ folder out of git
     # (including this file, so `git status` stays clean) unless opted in.
     if not gitignore.exists() or gitignore.read_text() == _LEGACY_GITIGNORE:
         gitignore.write_text(_GITIGNORE)
+
+
+def append_receipt(root: str, receipt: dict) -> Path:
+    path = Path(root) / LEDGER
+    _prepare_folder(path.parent)
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(receipt, separators=(",", ":"), ensure_ascii=False) + "\n")
     return path
@@ -796,7 +881,9 @@ def handle_hook(payload: dict) -> Optional[dict]:
     if run is None:
         return None
     cmd, event = run.cmd, run.event
-    shape = detect_run(cmd)
+    cwd = run.cwd or os.getcwd()
+    root = repo_root_of(cwd)
+    shape = detect_run(cmd, project_checks(root) if root else ())
     if shape is None:
         return None
     exit_code = run.exit_code
@@ -807,8 +894,6 @@ def handle_hook(payload: dict) -> Optional[dict]:
     else:
         result, fail_line = judge_output(exit_code, shape.masked, run.output)
 
-    cwd = run.cwd or os.getcwd()
-    root = repo_root_of(cwd)
     if root:
         tree = tree_hash(root)
         append_receipt(root, make_receipt(cmd, exit_code, shape, result, tree,

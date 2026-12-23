@@ -90,6 +90,15 @@ akf receipts --history   # session summary, then the last 20 runs and the files 
 akf receipts --pr        # Markdown block for the PR: what ran, against which tree
 ```
 
+Did your real-path check run, not just the unit tests? Ask for it by name:
+
+```bash
+akf receipts --last --match test:staging   # OK (exit 0) only if that command passed on the code as it is now
+akf receipts --record ./smoke.sh           # AKF doesn't know your script? Record it from now on
+```
+
+AKF knows which command ran, not what data it used: it cannot tell whether test data looks like production. `--record` is saved in `.akf/config.json`, which stays on your computer unless you commit it.
+
 Receipts are written by the hook from the harness record, not from what the model says. They are AKF units, so any tool can read them. They are local, unsigned files: they catch honest mistakes and hidden failures, but an agent with shell access could still edit or forge one. To be sure, re-run the command yourself or in CI. The hook also warns the agent when a run printed failures but exited 0.
 
 ## Paste this to your agent
