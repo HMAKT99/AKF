@@ -3,13 +3,13 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "cli.py",
-  "generated_at": "2026-12-23T05:11:50.297268+00:00",
+  "generated_at": "2026-12-23T05:17:20.596924+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for python/akf/cli.py",
       "t": 0.7,
-      "id": "daf52289",
+      "id": "62e99db7",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -18,7 +18,7 @@
         {
           "type": "test_pass",
           "detail": "2231/2231 tests passed",
-          "at": "2026-12-23T05:11:50.258614+00:00",
+          "at": "2026-12-23T05:17:20.558879+00:00",
           "metrics": {
             "tests_passed": 2231.0,
             "tests_total": 2231.0
@@ -27,21 +27,21 @@
       ]
     }
   ],
-  "id": "akf-e2afa350ecbe",
+  "id": "akf-99d78b0b7190",
   "agent": "claude-code",
-  "at": "2026-12-23T05:11:50.259030+00:00",
+  "at": "2026-12-23T05:17:20.559934+00:00",
   "label": "internal",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:644afca7f85cc3bc",
+  "hash": "sha256:5ab75d7b7da97cfa",
   "meta": {
-    "content_hash": "sha256:644afca7f85cc3bc",
+    "content_hash": "sha256:5ab75d7b7da97cfa",
     "deps": {
       "core.py": "sha256:036dba5ba7954234",
       "models.py": "sha256:c2c74d7d71039ac5",
       "provenance.py": "sha256:5db0a3edfc8da797",
       "trust.py": "sha256:8d5093faf85da524",
-      "__init__.py": "sha256:4680ac10dcb01c80",
+      "__init__.py": "sha256:9f1cb7b7e2781821",
       "check.py": "sha256:fee2e963dcd8029e",
       "verify.py": "sha256:64528a49fa9db7f4",
       "transform.py": "sha256:f1341c1bb9e9ce63",
@@ -65,5 +65,5 @@
     }
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:644afca7f85cc3bca460bcd8754b19381aa43ccae8e9cd81844cf1e26e960b09"
+  "integrity_hash": "sha256:5ab75d7b7da97cfac2fa406024cee5c2cd235d2a22771bd5c3f250b6cd1ff4bf"
 }

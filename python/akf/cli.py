@@ -74,7 +74,7 @@ def _load_akf_file(file: str, command: str) -> AKF:
 
 
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
-@click.version_option(version="1.7.8", prog_name="akf")
+@click.version_option(version="1.7.9", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
     """AKF — the AI native file format. Check before you trust; stamp what you verified."""
@@ -1601,7 +1601,7 @@ def verify_cmd(file, key_path):
         if unit.signed_at:
             click.echo(f"  Signed at: {unit.signed_at}")
         if not protected:
-            click.secho("  Signer and date are NOT covered by this older signature (AKF 1.7.8 or "
+            click.secho("  Signer and date are NOT covered by this older signature (AKF 1.7.9 or "
                         "earlier): anyone could have changed them. Sign the file again to protect them.",
                         fg="yellow")
     except ValueError as e:
