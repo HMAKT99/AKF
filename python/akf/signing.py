@@ -12,7 +12,7 @@ from typing import Optional, Tuple
 
 from .models import AKF
 
-# Fields to strip from canonical representation before signing
+# Left out of the signed bytes up to 1.7.8 (see _canonical_bytes)
 _SIGNATURE_FIELDS = {"signature", "signature_algorithm", "public_key_id", "signed_at", "signed_by",
                      "sig", "sig_algo", "key_id", "sig_at", "sig_by"}
 
@@ -80,10 +80,14 @@ def key_id_from_public(pub_pem_bytes: bytes) -> str:
     return "sha256:" + hashlib.sha256(pub_pem_bytes).hexdigest()[:32]
 
 
-def _canonical_bytes(unit: AKF) -> bytes:
-    """Produce canonical JSON bytes for signing (sorted keys, no signature fields)."""
+def _canonical_bytes(unit: AKF, legacy: bool = False) -> bytes:
+    """Produce canonical JSON bytes for signing (sorted keys).
+
+    Everything is covered except the signature itself. ``legacy`` is the form used
+    up to 1.7.8, which also left out the signer, signing date, key id and algorithm.
+    """
     d = unit.to_dict(compact=False)
-    for field in _SIGNATURE_FIELDS:
+    for field in _SIGNATURE_FIELDS if legacy else ("signature", "sig"):
         d.pop(field, None)
     return json.dumps(d, sort_keys=True, ensure_ascii=False).encode("utf-8")
 
@@ -115,22 +119,24 @@ def sign(unit: AKF, private_key_path: str, signer: Optional[str] = None) -> AKF:
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     )
 
-    canonical = _canonical_bytes(unit)
-    sig_bytes = private_key.sign(canonical)
-    sig_b64 = base64.b64encode(sig_bytes).decode("ascii")
-
+    # Fill in who signed and when first, so the signature covers them too.
     # Use field names (not aliases) for model_copy
-    return unit.model_copy(update={
-        "signature": sig_b64,
+    signed = unit.model_copy(update={
+        "signature": None,
         "signature_algorithm": "ed25519",
         "public_key_id": key_id_from_public(pub_pem),
         "signed_at": datetime.now(timezone.utc).isoformat(),
         "signed_by": signer or "unknown",
     })
+    sig_bytes = private_key.sign(_canonical_bytes(signed))
+    return signed.model_copy(update={"signature": base64.b64encode(sig_bytes).decode("ascii")})
 
 
 def verify(unit: AKF, public_key_path: str) -> bool:
     """Verify the Ed25519 signature on an AKF unit.
+
+    Signatures made up to 1.7.8 still verify, but do not protect the signer's name
+    or the signing date. Use ``signer_is_protected`` before relying on those.
 
     Args:
         unit: Signed AKF unit.
@@ -142,6 +148,20 @@ def verify(unit: AKF, public_key_path: str) -> bool:
     Raises:
         ValueError: If signature is missing or invalid.
     """
+    _check(unit, public_key_path)
+    return True
+
+
+def signer_is_protected(unit: AKF, public_key_path: str) -> bool:
+    """True if the valid signature also covers ``signed_by`` and ``signed_at``.
+
+    False for a valid signature made up to 1.7.8: anyone could have changed those
+    two fields. Raises ValueError, like ``verify``, if the signature is not valid.
+    """
+    return _check(unit, public_key_path)
+
+
+def _check(unit: AKF, public_key_path: str) -> bool:
     _, _, serialization = _load_crypto()
 
     if not unit.signature:
@@ -155,12 +175,13 @@ def verify(unit: AKF, public_key_path: str) -> bool:
     if not isinstance(public_key, Ed25519PublicKey):
         raise ValueError("Key is not an Ed25519 public key")
 
-    canonical = _canonical_bytes(unit)
     sig_bytes = base64.b64decode(unit.signature)
 
     from cryptography.exceptions import InvalidSignature
-    try:
-        public_key.verify(sig_bytes, canonical)
-        return True
-    except InvalidSignature:
-        raise ValueError("Signature verification failed — data may have been tampered with")
+    for legacy in (False, True):
+        try:
+            public_key.verify(sig_bytes, _canonical_bytes(unit, legacy))
+            return not legacy
+        except InvalidSignature:
+            continue
+    raise ValueError("Signature verification failed — data may have been tampered with")

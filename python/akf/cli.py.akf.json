@@ -3,13 +3,13 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "cli.py",
-  "generated_at": "2026-12-22T14:53:29.661304+00:00",
+  "generated_at": "2026-12-23T05:11:50.297268+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for python/akf/cli.py",
       "t": 0.7,
-      "id": "1831b270",
+      "id": "daf52289",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -17,25 +17,25 @@
       "evidence": [
         {
           "type": "test_pass",
-          "detail": "2221/2221 tests passed",
-          "at": "2026-12-22T14:53:29.628037+00:00",
+          "detail": "2231/2231 tests passed",
+          "at": "2026-12-23T05:11:50.258614+00:00",
           "metrics": {
-            "tests_passed": 2221.0,
-            "tests_total": 2221.0
+            "tests_passed": 2231.0,
+            "tests_total": 2231.0
           }
         }
       ]
     }
   ],
-  "id": "akf-63cd73a0a765",
+  "id": "akf-e2afa350ecbe",
   "agent": "claude-code",
-  "at": "2026-12-22T14:53:29.628954+00:00",
+  "at": "2026-12-23T05:11:50.259030+00:00",
   "label": "internal",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:a5bb4cb5deb0ef24",
+  "hash": "sha256:644afca7f85cc3bc",
   "meta": {
-    "content_hash": "sha256:a5bb4cb5deb0ef24",
+    "content_hash": "sha256:644afca7f85cc3bc",
     "deps": {
       "core.py": "sha256:036dba5ba7954234",
       "models.py": "sha256:c2c74d7d71039ac5",
@@ -51,7 +51,7 @@
       "security.py": "sha256:e0c0558bcada1ebd",
       "knowledge_base.py": "sha256:da4997ad10388502",
       "stamp.py": "sha256:d96f61bd61d46b6b",
-      "signing.py": "sha256:b772b565f575a0b0",
+      "signing.py": "sha256:2ccb5369c5d59a72",
       "_auto.py": "sha256:b50b73bfa0f9c2f5",
       "shell_hook.py": "sha256:614ab7e0b96d80cd",
       "watch.py": "sha256:1b358fb5a4a13c38",
@@ -59,11 +59,11 @@
       "agent_card.py": "sha256:af78879ccb227382",
       "a2a_bridge.py": "sha256:e83a62133e084ec6",
       "git_ops.py": "sha256:2cf5cb8bce647f19",
-      "receipts.py": "sha256:ff0afd9d9a28a69d",
+      "receipts.py": "sha256:f8810adab1e98b2b",
       "presets.py": "sha256:7b3541f0b7c3e31a",
       "daemon.py": "sha256:55d896e12d059d1f"
     }
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:a5bb4cb5deb0ef24e3618c56239e61a0a2901c83c8e3ca0126d4b55ba334d332"
+  "integrity_hash": "sha256:644afca7f85cc3bca460bcd8754b19381aa43ccae8e9cd81844cf1e26e960b09"
 }

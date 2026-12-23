@@ -4,8 +4,11 @@ import pytest
 
 cryptography = pytest.importorskip("cryptography")
 
-from akf.core import create
-from akf.signing import keygen, sign, verify
+from click.testing import CliRunner
+
+from akf.cli import main
+from akf.core import create, load
+from akf.signing import keygen, sign, signer_is_protected, verify
 
 
 @pytest.fixture
@@ -79,3 +82,51 @@ class TestSignVerify:
         signed = sign(sample_unit, priv_a)
         with pytest.raises(ValueError):
             verify(signed, pub_b)
+
+
+class TestSignerIsCovered:
+    @pytest.mark.parametrize("change", [
+        {"signed_by": "boss"}, {"signed_at": "2030-01-01T00:00:00+00:00"}, {"signed_by": None},
+        {"public_key_id": "sha256:0"},
+    ])
+    def test_changing_signer_details_rejects(self, key_pair, sample_unit, change):
+        priv, pub = key_pair
+        signed = sign(sample_unit, priv, signer="ci")
+        assert signer_is_protected(signed, pub) is True
+        with pytest.raises(ValueError, match="tampered"):
+            verify(signed.model_copy(update=change), pub)
+
+    def test_survives_save_and_load_and_signing_again(self, key_pair, sample_unit, tmp_path):
+        priv, pub = key_pair
+        path = tmp_path / "u.akf"
+        sign(sign(sample_unit, priv, signer="a"), priv, signer="b").save(str(path))
+        loaded = load(str(path))
+        assert loaded.signed_by == "b" and signer_is_protected(loaded, pub) is True
+
+
+# Signed by the released 1.7.8, which left the signer and date out of the signature.
+LEGACY_PUB = """-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAB55Gf945a7miGaP6fBvcyosGk2VLPb/nUBKa+iqiLUQ=
+-----END PUBLIC KEY-----
+"""
+LEGACY_UNIT = '{"v": "1.0", "claims": [{"c": "Revenue $4.2B", "t": 0.98, "id": "a5131786", "src": "SEC 10-Q", "tier": 3, "ver": false, "ai": false}], "id": "akf-9a7c7ba4aaf9", "at": "2026-12-23T05:10:09.079426+00:00", "label": "internal", "inherit": true, "ext": false, "sv": "1.1", "sig": "+jj7oeEetNJx1zUUMEvZ6uD/OhQXbX7NQJVifiQBL+PVAYV/fY5r9I6UUiLb6BY6+5hOJTG1rXB0ST38jGwWBQ==", "sig_algo": "ed25519", "key_id": "sha256:a2955bfbb0b72758826aa2f6e1ee7d49", "sig_at": "2026-12-23T05:10:09.080006+00:00", "sig_by": "ci"}'
+
+
+class TestOlderSignatures:
+    @pytest.fixture
+    def legacy(self, tmp_path):
+        (tmp_path / "l.pub.pem").write_text(LEGACY_PUB)
+        (tmp_path / "old.akf").write_text(LEGACY_UNIT)
+        return str(tmp_path / "old.akf"), str(tmp_path / "l.pub.pem")
+
+    def test_still_verify_but_signer_is_not_protected(self, legacy):
+        unit, pub = load(legacy[0]), legacy[1]
+        assert verify(unit, pub) is True
+        assert signer_is_protected(unit, pub) is False
+        with pytest.raises(ValueError, match="tampered"):
+            verify(unit.model_copy(update={"claims": []}), pub)
+
+    def test_cli_warns(self, legacy):
+        out = CliRunner().invoke(main, ["verify", legacy[0], "--key", legacy[1]])
+        assert out.exit_code == 0
+        assert "Signature valid" in out.output and "NOT covered" in out.output
