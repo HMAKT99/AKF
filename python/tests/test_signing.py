@@ -130,3 +130,4 @@ class TestOlderSignatures:
         out = CliRunner().invoke(main, ["verify", legacy[0], "--key", legacy[1]])
         assert out.exit_code == 0
         assert "Signature valid" in out.output and "NOT covered" in out.output
+        assert "1.7.8 or earlier" in out.output
