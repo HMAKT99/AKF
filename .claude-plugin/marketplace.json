@@ -5,7 +5,7 @@
     "url": "https://github.com/HMAKT99"
   },
   "metadata": {
-    "description": "Trust metadata for AI-generated files — the check-before-you-trust loop for Claude Code."
+    "description": "AKF, the AI native file format (EXIF for AI): receipts for what Claude Code actually ran."
   },
   "plugins": [
     {
