@@ -20,7 +20,7 @@ akf receipts --pr        # Markdown block for the PR: what ran, against which tr
 const points = [
   {
     title: 'Written by the hook, not the model',
-    body: 'Each receipt comes from the harness record: command, exit code, and the git tree it ran against. The agent cannot write or edit it.',
+    body: 'Each receipt comes from the harness record: command, exit code, and the git tree it ran against. It is a local, unsigned file: it catches honest mistakes and hidden failures, not an agent set on forging it.',
   },
   {
     title: 'Catches the hidden failure',

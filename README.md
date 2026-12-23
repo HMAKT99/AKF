@@ -90,7 +90,7 @@ akf receipts --history   # session summary, then the last 20 runs and the files 
 akf receipts --pr        # Markdown block for the PR: what ran, against which tree
 ```
 
-Receipts are written by the hook from the harness record, never by the model. They are AKF units, so any tool can read them. The hook also warns the agent when a run printed failures but exited 0.
+Receipts are written by the hook from the harness record, not from what the model says. They are AKF units, so any tool can read them. They are local, unsigned files: they catch honest mistakes and hidden failures, but an agent with shell access could still edit or forge one. To be sure, re-run the command yourself or in CI. The hook also warns the agent when a run printed failures but exited 0.
 
 ## Paste this to your agent
 
