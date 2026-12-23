@@ -45,8 +45,8 @@ export default function FormatComparison() {
           subtitle="Purpose-built for AI content trust — not retrofitted from photo metadata or media authenticity."
         />
 
-        <div className="rounded-xl border border-border-subtle">
-          <table className="w-full table-fixed text-left">
+        <div className="rounded-xl border border-border-subtle overflow-x-auto">
+          <table className="w-full min-w-[760px] table-fixed text-left">
             <thead>
               <tr className="bg-surface-overlay">
                 <th className="w-[18%] px-3 py-3 text-[10px] sm:text-xs font-semibold text-text-tertiary uppercase tracking-wider">

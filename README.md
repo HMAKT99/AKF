@@ -53,8 +53,8 @@
 ## Receipts
 
 <p align="center">
-  <img src="docs/images/receipts-card.png" alt="My Claude Code audit: 1,350 test and build runs, 92% hid their own exit code, 225 printed failures but exited 0" width="700" />
-  <br/><sub>The maker's own audit across 10 projects. Make yours with <code>pipx run akf receipts --share</code>.</sub>
+  <img src="docs/images/receipts-card.png" alt="My AI coding agents, audited: 1,454 test and build runs, 91% hid their own exit code, 233 printed failures but exited 0" width="700" />
+  <br/><sub>The maker's own audit across 14 projects, 23 December 2026. Make yours with <code>pipx run akf receipts --share</code>.</sub>
 </p>
 
 What did your coding agent *claim*, and what did it *actually run*? One command, no setup, nothing sent anywhere:
