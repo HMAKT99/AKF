@@ -1,6 +1,6 @@
 {
   "name": "akf-format",
-  "version": "1.7.9",
+  "version": "1.7.10",
   "mcpName": "io.github.HMAKT99/akf",
   "description": "AKF, the AI native file format (EXIF for AI): TypeScript SDK",
   "type": "module",
