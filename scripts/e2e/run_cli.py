@@ -234,7 +234,13 @@ def repo_level(r: Runner) -> None:
     r.run("hook receipt for a project check", ["hook", "receipt"], cwd=repo, stdin=json.dumps(payload))
     r.run("receipts --match project check", ["receipts", "--last", "--match", "./smoke.sh"], cwd=repo,
           contains="(current)")
+    r.run("receipts --checked (none yet)", ["receipts", "--checked"], cwd=repo, ok=(2,), contains="No checks")
+    r.run("receipts --checked saves a note", ["receipts", "--checked", "signup works"], cwd=repo, contains="saved")
+    r.run("receipts --checked unchanged", ["receipts", "--checked"], cwd=repo, contains="no files changed since")
     (repo / "new.py").write_text("x = 1\n")
+    r.run("receipts --shared", ["receipts", "--shared", "new.py"], cwd=repo, contains="added")
+    r.run("receipts --checked after a shared edit", ["receipts", "--checked"], cwd=repo, ok=(1,),
+          contains="Redo the whole flow")
     r.run("receipts --last stale after edit", ["receipts", "--last"], cwd=repo, ok=(1,), contains="STALE")
     status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout
     if ".akf" in status:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "akf"
-version = "1.7.10"
+version = "1.7.11"
 description = "AKF, the AI native file format. akf receipts audits what your coding agents (Claude Code, Codex, Cursor, Antigravity, Gemini, Kimi, Qwen and more) claimed vs what they actually ran."
 requires-python = ">=3.9"
 authors = [

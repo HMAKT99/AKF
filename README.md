@@ -102,7 +102,17 @@ akf receipts --last --match test:staging   # OK (exit 0) only if that command pa
 akf receipts --record ./smoke.sh           # AKF doesn't know your script? Record it from now on
 ```
 
-AKF knows which command ran, not what data it used: it cannot tell whether test data looks like production. `--record` is saved in `.akf/config.json`, which stays on your computer unless you commit it.
+Do you click through the real flow by hand? Save that in one line, and see later what changed since:
+
+```bash
+akf receipts --checked "signup to checkout works"   # save it, with the exact version of the code
+akf receipts --checked                              # every file changed since (exit 0 = none)
+akf receipts --shared src/login.ts                  # shared code: when it changes, redo the whole flow
+```
+
+This is your own word, not a recorded run, so it is kept apart from receipts and never counts as one. It shows what changed, not whether the flow still works. If you never commit the version you checked, git may clean it up after a few weeks, and AKF then says it cannot tell.
+
+AKF knows which command ran, not what data it used: it cannot tell whether test data looks like production. `--record` and `--shared` are saved in `.akf/config.json`, which stays on your computer unless you commit it.
 
 Receipts are written by the hook from the harness record, not from what the model says. They are AKF units, so any tool can read them. They are local, unsigned files: they catch honest mistakes and hidden failures, but an agent with shell access could still edit or forge one. To be sure, re-run the command yourself or in CI. The hook also warns the agent when a run printed failures but exited 0.
 

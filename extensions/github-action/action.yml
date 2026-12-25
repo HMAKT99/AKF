@@ -32,7 +32,7 @@ inputs:
   akf-version:
     description: 'AKF version to install (pinned for reproducible runs)'
     required: false
-    default: '1.7.10'
+    default: '1.7.11'
 runs:
   using: 'composite'
   steps:

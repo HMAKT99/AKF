@@ -876,3 +876,138 @@ def test_same_size_edit_in_same_second_is_stale(tmp_path):
         target.write_text(text[:-2] + ("9" if text[-2] != "9" else "8") + text[-1])
         assert len(target.read_text()) == len(text)
         assert rc.tree_hash(str(repo)) != before, f"iteration {i}: edit not seen"
+
+
+class TestCheckedByHand:
+    """`akf receipts --checked`: a person's own check, and what changed since."""
+
+    def _cli(self, *args):
+        return CliRunner().invoke(main, ["receipts", *args])
+
+    @pytest.fixture
+    def repo(self, tmp_path, monkeypatch):
+        repo = _git_repo(tmp_path / "r")
+        (repo / "src").mkdir()
+        for name in ("login.py", "checkout.py"):
+            (repo / "src" / name).write_text("x = 1\n")
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "src"], check=True)
+        monkeypatch.chdir(repo)
+        return repo
+
+    def test_saves_then_lists_what_changed(self, repo):
+        none = self._cli("--checked")
+        assert none.exit_code == 2 and "--checked \"signup" in none.output
+        assert self._cli("--checked", "signup to  checkout works").exit_code == 0
+        r, = rc.read_ledger(str(repo), rc.CHECKED)
+        AKF(**r)
+        assert r["claims"][0]["c"] == "signup to checkout works"
+        same = self._cli("--checked")
+        assert same.exit_code == 0 and "no files changed since" in same.output
+        (repo / "src" / "checkout.py").write_text("x = 2\n")
+        (repo / "new.py").write_text("y = 1\n")
+        after = self._cli("--checked")
+        assert after.exit_code == 1
+        assert "2 files changed since" in after.output
+        assert "src/checkout.py" in after.output and "new.py" in after.output
+        assert "Redo the parts these files touch" in after.output and "--shared" in after.output
+
+    def test_committing_the_same_code_is_not_a_change(self, repo):
+        (repo / "src" / "login.py").write_text("x = 5\n")
+        self._cli("--checked", "login works")
+        subprocess.run(["git", "-C", str(repo), "commit", "-qam", "same"], check=True)
+        assert self._cli("--checked").exit_code == 0
+
+    @pytest.mark.parametrize("shared", ["src/login.py", "./src/login.py", "src", "src/"])
+    def test_shared_code_means_redo_everything(self, repo, shared):
+        self._cli("--checked", "signup works")
+        assert "added" in self._cli("--shared", shared).output
+        assert "Already" in self._cli("--shared", shared).output
+        (repo / "app.py").write_text("x = 7\n")
+        assert "Redo the parts" in self._cli("--checked").output
+        (repo / "src" / "login.py").unlink()
+        out = self._cli("--checked").output
+        assert "Shared code changed: src/login.py. Redo the whole flow" in out
+        assert "Redo the parts" not in out and "akf receipts --shared" not in out
+
+    def test_shared_name_does_not_match_a_longer_name(self, repo):
+        self._cli("--checked", "a")
+        self._cli("--shared", "src/login.py")
+        (repo / "src" / "login.py.txt").write_text("z")
+        assert "whole flow" not in self._cli("--checked").output
+
+    def test_shared_path_is_relative_to_where_you_are(self, repo, monkeypatch):
+        monkeypatch.chdir(repo / "src")
+        assert self._cli("--shared", "login.py").exit_code == 0
+        assert rc.shared_paths(str(repo)) == ["src/login.py"]
+
+    @pytest.mark.parametrize("path", ["", ".", "..", "/", "../x", "missing.py", ".git", "secret.env", "empty"])
+    def test_refuses_shared_paths_it_cannot_follow(self, repo, path):
+        (repo / ".gitignore").write_text("*.env\n")
+        (repo / "secret.env").write_text("a")
+        (repo / "empty").mkdir()
+        result = self._cli("--shared", path)
+        assert result.exit_code == 1 and "Not saved" in result.output
+        assert not (repo / ".akf").exists()
+
+    def test_never_counts_as_a_recorded_run(self, repo):
+        self._cli("--checked", "npm test passed")
+        assert self._cli("--last").exit_code == 2
+        assert self._cli("--history").exit_code == 2
+        assert self._cli("--pr").exit_code == 2
+        assert rc.read_ledger(str(repo)) == []
+
+    def test_repeating_a_check_replaces_the_old_one(self, repo):
+        self._cli("--checked", "Signup works")
+        self._cli("--checked", "search works")
+        (repo / "app.py").write_text("x = 3\n")
+        self._cli("--checked", "signup works")
+        out = self._cli("--checked").output
+        assert out.count("by hand") == 2 and out.index("signup") < out.index("search")
+        only = self._cli("--checked", "--match", "SIGNUP")
+        assert only.exit_code == 0 and "search" not in only.output
+        assert self._cli("--checked", "--match", "nothing").exit_code == 2
+
+    @pytest.mark.parametrize("note", ["   ", "\n", "x" * 201])
+    def test_refuses_an_empty_or_long_note(self, repo, note):
+        assert self._cli("--checked", note).exit_code == 1
+        assert not (repo / ".akf").exists()
+
+    def test_hides_secrets_and_stays_out_of_git(self, repo):
+        self._cli("--checked", "login with password=hunter2 works")
+        assert "hunter2" not in (repo / rc.CHECKED).read_text()
+        assert subprocess.run(["git", "status", "--porcelain"], cwd=repo,
+                              capture_output=True, text=True).stdout == ""
+
+    def test_akf_folder_is_not_project_code(self, repo):
+        (repo / ".akf").mkdir()
+        (repo / ".akf" / ".gitignore").write_text("# commit receipts\n")
+        self._cli("--checked", "a")
+        self._cli("--checked", "b")
+        assert self._cli("--checked").exit_code == 0
+
+    def test_says_so_when_git_no_longer_has_the_version(self, repo):
+        self._cli("--checked", "signup works")
+        path = repo / rc.CHECKED
+        entry = json.loads(path.read_text())
+        entry["meta"]["tree"] = "0" * 39 + "1"
+        path.write_text(json.dumps(entry) + "\nnot json\n[]\n{}\n")
+        result = self._cli("--checked")
+        assert result.exit_code == 1 and "cannot tell" in result.output
+
+    def test_not_saved_when_git_cannot_say(self, repo, monkeypatch):
+        monkeypatch.setattr(rc, "tree_hash", lambda root: None)
+        assert self._cli("--checked", "signup works").exit_code == 1
+        assert not (repo / ".akf").exists()
+
+    def test_long_lists_are_grouped(self, repo):
+        self._cli("--checked", "a")
+        for i in range(120):
+            (repo / "src" / f"f{i}.py").write_text(str(i))
+        assert "120  src/" in self._cli("--checked").output
+        assert "src/f119.py" in self._cli("--checked", "--files").output
+
+    def test_needs_a_git_repository(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        assert self._cli("--checked", "x").exit_code == 1
+        assert self._cli("--checked").exit_code == 1

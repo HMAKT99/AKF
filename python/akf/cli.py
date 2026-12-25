@@ -74,7 +74,7 @@ def _load_akf_file(file: str, command: str) -> AKF:
 
 
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
-@click.version_option(version="1.7.10", prog_name="akf")
+@click.version_option(version="1.7.11", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
     """AKF — the AI native file format. Check before you trust; stamp what you verified."""
@@ -222,13 +222,19 @@ def _receipts_share(rc, logs, no_open) -> None:
 @click.option("--history", is_flag=True,
               help="Latest session in short, then recent runs and the files changed before each")
 @click.option("--files", "all_files", is_flag=True,
-              help="With --history: list every file instead of grouping long lists by folder")
+              help="With --history or --checked: list every file instead of grouping long lists by folder")
 @click.option("--match", default=None,
-              help="With --last or --history: only receipts whose command contains this")
+              help="With --last or --history: only receipts whose command contains this. "
+                   "With --checked: only notes that contain it")
 @click.option("--pr", "pr", is_flag=True, help="Markdown receipts block for a pull request")
 @click.option("--install", "do_install", is_flag=True, help="Install the receipt hook and AGENTS.md stanza")
 @click.option("--record", "record", metavar="COMMAND", default=None,
               help="Also record this command as a check in this project, e.g. ./smoke.sh")
+@click.option("--checked", "checked", metavar="[NOTE]", is_flag=False, flag_value="", default=None,
+              help='Save a check you did by hand, e.g. "signup to checkout works". '
+                   "Without a note: list them, and the files changed since each")
+@click.option("--shared", "shared", metavar="PATH", default=None,
+              help="Name shared code, e.g. src/login.ts: when it changes, --checked says to redo the whole flow")
 @click.option("--logs", "logs", type=click.Path(), default=None,
               help="A Claude Code session log directory to audit instead")
 @click.option("--json", "as_json", is_flag=True, help="Output the audit as JSON")
@@ -237,7 +243,7 @@ def _receipts_share(rc, logs, no_open) -> None:
 @click.option("--share", is_flag=True,
               help="Shareable card (PNG + post text) from all your projects' logs")
 @click.option("--no-open", is_flag=True, help="With --share: write the card, don't open a browser")
-def receipts_cmd(show, last_, history, all_files, match, pr, do_install, record, logs, as_json, all_projects, share, no_open) -> None:
+def receipts_cmd(show, last_, history, all_files, match, pr, do_install, record, checked, shared, logs, as_json, all_projects, share, no_open) -> None:
     """What your coding agent claimed vs what it actually ran.
 
     With no options: audit this repo's sessions from every supported coding
@@ -281,6 +287,36 @@ def receipts_cmd(show, last_, history, all_files, match, pr, do_install, record,
         if not rc.hook_installed(root):
             click.echo("Recording is not turned on here yet: akf receipts --install")
         click.echo(f'Check it: akf receipts --last --match "{check}"')
+        return
+
+    if shared is not None or checked is not None:
+        if git_root is None:
+            click.secho("  akf receipts needs a git repository. Run `git init` here first.", fg="red")
+            raise SystemExit(1)
+        try:
+            if shared is not None:
+                path, added = rc.add_shared(root, shared)
+                if added:
+                    click.secho(f"  added     {path}  (shared code, in {rc.CONFIG})", fg="green")
+                else:
+                    click.echo(f"Already named as shared code: {path}")
+            if checked:
+                note = rc.save_checked(root, checked)
+                click.secho(f"  saved     {note}", fg="green")
+                click.echo("Your own word, kept apart from recorded runs. What changed since: akf receipts --checked")
+        except ValueError as e:
+            click.secho(f"  Not saved: {e}.", fg="red")
+            raise SystemExit(1)
+        if checked == "":
+            lines, code = rc.checked_lines(root, match, all_files=all_files)
+            if not lines:
+                click.echo(f"No check done by hand contains {match!r}." if match else
+                           "No checks done by hand saved yet. After one, save it in one line:")
+                if not match:
+                    click.echo('  akf receipts --checked "signup to checkout works"')
+            for line in lines:
+                click.echo(line)
+            raise SystemExit(code)
         return
 
     if last_:
