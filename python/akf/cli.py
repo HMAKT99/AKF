@@ -74,7 +74,7 @@ def _load_akf_file(file: str, command: str) -> AKF:
 
 
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
-@click.version_option(version="1.7.10", prog_name="akf")
+@click.version_option(version="1.7.11", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
     """AKF — the AI native file format. Check before you trust; stamp what you verified."""
