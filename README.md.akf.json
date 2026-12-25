@@ -3,13 +3,13 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "README.md",
-  "generated_at": "2026-12-23T13:18:36.243220+00:00",
+  "generated_at": "2026-12-25T05:07:33.940852+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for README.md",
       "t": 0.7,
-      "id": "072da5a0",
+      "id": "3ae227bc",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -17,22 +17,22 @@
       "evidence": [
         {
           "type": "test_pass",
-          "detail": "site build OK; no sideways overflow on 10 pages at 4 widths in Chromium; 2278 Python tests passed",
-          "at": "2026-12-23T13:18:36.242465+00:00"
+          "detail": "2306 tests passed, 2 skipped; 266/266 end-to-end checks passed",
+          "at": "2026-12-25T05:07:33.940090+00:00"
         }
       ]
     }
   ],
-  "id": "akf-480f2c0a6d45",
+  "id": "akf-c49a3e3cf220",
   "agent": "claude-code",
-  "at": "2026-12-23T13:18:36.242757+00:00",
+  "at": "2026-12-25T05:07:33.940387+00:00",
   "label": "public",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:2c1a2d4b1240626e",
+  "hash": "sha256:4283c18492c4932a",
   "meta": {
-    "content_hash": "sha256:a606e634f8dc1aec"
+    "content_hash": "sha256:8785403a562b527b"
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:2c1a2d4b1240626e62118436a9d936d088fa5b44abed90bc3829f6488ee68586"
+  "integrity_hash": "sha256:4283c18492c4932ad388b63cbd8f7508ea07fe194656fe93c03b9b1994e76b46"
 }

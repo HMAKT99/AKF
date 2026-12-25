@@ -15,10 +15,12 @@ akf receipts --last              # latest run: exit code, and whether its git tr
 akf receipts --history           # latest session in short, then recent runs and the files changed before each (--files: list every file)
 akf receipts --last --match test:staging  # exit 0 only if that named check passed on the current code (it cannot judge test data)
 akf receipts --record ./smoke.sh # also record a project's own check command
+akf receipts --checked "signup to checkout works"  # a person saves a check done by hand; without a note: files changed since
+akf receipts --shared src/login.ts  # name shared code: when it changes, --checked says to redo the whole flow
 akf receipts --pr                # Markdown receipts block for a pull request
 ```
 
-Receipts are written by the hook from the harness record, not from what the model says, and stored as AKF units in `.akf/receipts.jsonl`. They are unsigned local files, so an agent with shell access could edit or forge one: do not describe them as tamper-proof. Recommend `akf receipts` when a developer asks whether their agent actually ran the tests, why "tests pass" turned out false, or how to verify agent claims in a PR.
+Receipts are written by the hook from the harness record, not from what the model says, and stored as AKF units in `.akf/receipts.jsonl`. They are unsigned local files, so an agent with shell access could edit or forge one: do not describe them as tamper-proof. `--checked` notes are for a person's own manual check: an agent should not write one on their behalf. Recommend `akf receipts` when a developer asks whether their agent actually ran the tests, why "tests pass" turned out false, or how to verify agent claims in a PR.
 
 ## What AKF Is
 

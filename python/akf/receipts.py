@@ -1,6 +1,6 @@
 """akf receipts: what your coding agent claimed against what it actually ran.
 
-Three jobs, all local and read-only unless told otherwise:
+Four jobs, all local and read-only unless told otherwise:
 
 1. Audit (``akf receipts``). Reads this repo's session logs from every
    supported coding agent (Claude Code's ``~/.claude/projects/<repo-slug>/``;
@@ -25,6 +25,11 @@ Three jobs, all local and read-only unless told otherwise:
 3. Reading receipts (``--last``, ``--history``, ``--pr``). The latest receipt,
    and whether the tree it verified is still the current tree; or every recent
    run, failed ones included, with the files changed before each.
+
+4. Checks done by hand (``--checked``). A person's one-line note, saved with the
+   git tree it was made on, and later every file that changed since. This is the
+   person's word, not a recorded run, so it has its own file
+   (``.akf/checked.jsonl``) and never counts as a receipt.
 
 Standard library only.
 """
@@ -781,18 +786,45 @@ def hook_installed(root: str) -> bool:
 CONFIG = Path(".akf") / "config.json"
 
 
+def _settings(root: str, key: str) -> List[str]:
+    """The strings listed under ``receipts.<key>`` in .akf/config.json, or none."""
+    try:
+        values = json.loads((Path(root) / CONFIG).read_text(encoding="utf-8"))["receipts"][key]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
+
+
+def _add_setting(root: str, key: str, value: str, known: List[str]) -> bool:
+    """Append ``value`` to ``receipts.<key>`` unless it is in ``known``.
+
+    Raises ValueError, leaving the file untouched, when the file is damaged.
+    """
+    path = Path(root) / CONFIG
+    config: dict = {}
+    if path.exists():
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError(f"{CONFIG} is not valid JSON; left untouched") from None
+    section = config.setdefault("receipts", {}) if isinstance(config, dict) else None
+    values = section.setdefault(key, []) if isinstance(section, dict) else None
+    if not isinstance(values, list):
+        raise ValueError(f"{CONFIG} has an unexpected layout; left untouched")
+    if value in known:
+        return False
+    values.append(value)
+    _prepare_folder(path.parent)
+    path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return True
+
+
 def project_checks(root: str) -> List[str]:
     """The project's own check commands, from ``receipts.checks`` in .akf/config.json.
 
     The hook reads this on every command, so a missing or damaged file means none.
     """
-    try:
-        checks = json.loads((Path(root) / CONFIG).read_text(encoding="utf-8"))["receipts"]["checks"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
-    if not isinstance(checks, list):
-        return []
-    return [c for c in (_normal_check(c) for c in checks if isinstance(c, str)) if c]
+    return [c for c in map(_normal_check, _settings(root, "checks")) if c]
 
 
 def add_check(root: str, command: str) -> Tuple[str, bool]:
@@ -808,23 +840,7 @@ def add_check(root: str, command: str) -> Tuple[str, bool]:
                          "Extra arguments are matched anyway: ./smoke.sh also covers ./smoke.sh --env staging")
     if detect_run(check):
         return check, False
-    path = Path(root) / CONFIG
-    config: dict = {}
-    if path.exists():
-        try:
-            config = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise ValueError(f"{CONFIG} is not valid JSON; left untouched") from None
-    section = config.setdefault("receipts", {}) if isinstance(config, dict) else None
-    checks = section.setdefault("checks", []) if isinstance(section, dict) else None
-    if not isinstance(checks, list):
-        raise ValueError(f"{CONFIG} has an unexpected layout; left untouched")
-    if check in project_checks(root):
-        return check, False
-    checks.append(check)
-    _prepare_folder(path.parent)
-    path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return check, True
+    return check, _add_setting(root, "checks", check, project_checks(root))
 
 
 def nothing_found(root: str, match: Optional[str] = None) -> str:
@@ -847,16 +863,16 @@ def _prepare_folder(folder: Path) -> None:
         gitignore.write_text(_GITIGNORE)
 
 
-def append_receipt(root: str, receipt: dict) -> Path:
-    path = Path(root) / LEDGER
+def append_receipt(root: str, receipt: dict, ledger: Path = LEDGER) -> Path:
+    path = Path(root) / ledger
     _prepare_folder(path.parent)
     with open(path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(receipt, separators=(",", ":"), ensure_ascii=False) + "\n")
     return path
 
 
-def read_ledger(root: str) -> List[dict]:
-    path = Path(root) / LEDGER
+def read_ledger(root: str, ledger: Path = LEDGER) -> List[dict]:
+    path = Path(root) / ledger
     if not path.is_file():
         return []
     out = []
@@ -1143,6 +1159,129 @@ def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
     if grouped:
         lines += ["", "Long lists are grouped by folder. Every file: akf receipts --history --files"]
     return lines
+
+
+# ---------------------------------------------------------------------------
+# Checks done by hand
+# ---------------------------------------------------------------------------
+
+CHECKED = Path(".akf") / "checked.jsonl"
+MAX_NOTE = 200
+
+
+def save_checked(root: str, note: str) -> str:
+    """Save a check a person did by hand, with the code as it is now.
+
+    Returns the note as stored. Raises ValueError when there is nothing to save,
+    or when git cannot say which version of the code this is.
+    """
+    note = " ".join(redact(note).split())
+    if not note:
+        raise ValueError('say what you checked, for example "signup to checkout works"')
+    if len(note) > MAX_NOTE:
+        raise ValueError(f"keep it to one short line (at most {MAX_NOTE} characters)")
+    tree = tree_hash(root)
+    if tree is None:
+        raise ValueError("git cannot say which version of the code this is "
+                         "(for example in the middle of a merge). Try again after that")
+    append_receipt(root, {
+        "v": "1.0",
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "claims": [{"c": note, "t": 0.7, "evidence": [{
+            "type": "other", "detail": "checked by hand; the person's own word, not a recorded run"}]}],
+        "meta": {"writer": "akf-checked", "tree": tree},
+    }, CHECKED)
+    return note
+
+
+def shared_paths(root: str) -> List[str]:
+    """Files and folders the project named as shared code (``receipts.shared``)."""
+    return [p for p in (s.strip().strip("/") for s in _settings(root, "shared")) if p]
+
+
+def add_shared(root: str, path: str) -> Tuple[str, bool]:
+    """Name a file or folder as shared code. Returns (path from the root, newly added)."""
+    if not path.strip():
+        raise ValueError("give a file or folder, for example src/login.ts")
+    full = os.path.abspath(path.strip())
+    try:
+        rel = os.path.relpath(full, os.path.realpath(root)).replace(os.sep, "/")
+    except ValueError:  # another drive on Windows
+        rel = ".."
+    if rel == "." or rel.split("/")[0] in ("..", ".git", ".akf"):
+        raise ValueError("give a file or folder inside this project, for example src/login.ts")
+    if not os.path.lexists(full):
+        raise ValueError(f"{_printable(rel)} does not exist")
+    # Also catches a different spelling (Login.ts) on a case-insensitive disk.
+    if not _git(root, "--literal-pathspecs", "ls-files", "--cached", "--others",
+                "--exclude-standard", "--", rel):
+        raise ValueError(f"git does not see {_printable(rel)} (ignored, empty, or spelled differently), "
+                         "so AKF could not tell when it changes")
+    return rel, _add_setting(root, "shared", rel, shared_paths(root))
+
+
+def _is_shared(path: str, shared: List[str]) -> bool:
+    return any(path == s or path.startswith(s + "/") for s in shared)
+
+
+def checked_lines(root: str, match: Optional[str] = None, limit: int = 10,
+                  max_files: int = 10, all_files: bool = False) -> Tuple[List[str], int]:
+    """Each check done by hand (its latest time), and the files changed since.
+
+    Returns (lines, exit code): 0 when nothing changed since any of them, 1 when
+    something did or git cannot say, 2 when there are none. It never says a check
+    still holds: only what changed.
+    """
+    latest: Dict[str, Tuple[str, dict]] = {}
+    for r in read_ledger(root, CHECKED):
+        try:
+            note, tree = redact(str(r["claims"][0]["c"])), str(r["meta"]["tree"])
+        except (KeyError, IndexError, TypeError):
+            continue
+        if match and match.casefold() not in note.casefold():
+            continue
+        latest.pop(note.casefold(), None)  # move a repeated check to the end
+        latest[note.casefold()] = (note, {"tree": tree, "at": str(r.get("at", ""))})
+    if not latest:
+        return [], 2
+    shared = shared_paths(root)
+    now = tree_hash(root)
+    lines: List[str] = []
+    code = 0
+    hint = False
+    for note, check in list(reversed(list(latest.values())))[:limit]:
+        if lines:
+            lines.append("")
+        lines.append(f"{_printable(note)} · checked by hand {_ago(check['at'])}")
+        files = [] if now == check["tree"] else (_diff_trees(root, check["tree"], now) if now else None)
+        if files is None:
+            code = 1
+            lines.append("  cannot tell what changed since: " + (
+                "git no longer has that version. Check it again" if now
+                else "git cannot read the current version (for example in the middle of a merge)"))
+            continue
+        # AKF's own folder is not the project's code, even when it is committed.
+        files = [f for f in files if not f["path"].startswith(".akf/")]
+        if not files:
+            lines.append("  no files changed since")
+            continue
+        code = 1
+        touched = [f for f in files if _is_shared(f["path"], shared)]
+        lines.append(f"  {_plural(len(files), 'file')} changed since:")
+        lines += _file_lines(files, len(files), max_files, all_files)
+        if touched:
+            names = ", ".join(_printable(f["path"]) for f in touched[:3])
+            more = f" and {len(touched) - 3} more" if len(touched) > 3 else ""
+            lines.append(f"  Shared code changed: {names}{more}. Redo the whole flow")
+        else:
+            lines.append("  Redo the parts these files touch")
+            hint = hint or not shared
+    if len(latest) > limit:
+        lines += ["", f"{_plural(len(latest) - limit, 'older check')} not shown. Narrow it: --match <text>"]
+    if hint:
+        lines += ["", "Does any of this code affect the whole flow, like login? Name it once:",
+                  "  akf receipts --shared <file or folder>"]
+    return lines, code
 
 
 def pr_block(root: str, limit: int = 8) -> Optional[str]:
