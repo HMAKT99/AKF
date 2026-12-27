@@ -1,32 +1,3 @@
----
-akf:
-  v: "1.0"
-  claims:
-    - c: Trust metadata for README.md
-      t: 0.7
-      id: 14462d4e
-      src: unspecified
-      tier: 5
-      ver: false
-      ai: true
-      evidence:
-        - type: test_pass
-          detail: "site build OK; 21/21 tests passed for both films and the page layout at 1280, 768 and 390px"
-          at: "2026-12-27T10:22:58.669570+00:00"
-          metrics:
-            tests_passed: 21.0
-            tests_total: 21.0
-  id: "akf-ad9bd8df4aa4"
-  agent: "claude-code"
-  at: "2026-12-27T10:22:58.669981+00:00"
-  label: public
-  inherit: true
-  ext: false
-  hash: "sha256:10a380b07b67d658"
-  meta:
-    content_hash: "sha256:291c49d0931589b5"
-  sv: "1.1"
----
 <p align="center">
   <img src="https://img.shields.io/badge/format-.akf-blue?style=for-the-badge" alt="AKF Format" />
 </p>
