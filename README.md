@@ -22,8 +22,8 @@
 </p>
 
 <p align="center">
-  <a href="https://akf.dev/#film"><img src="docs/images/film.jpg" alt="Watch AKF in 32 seconds: from one hidden test failure to the AI native file format" width="760" /></a>
-  <br/><sub><a href="https://akf.dev/#film">▶ Watch AKF in 32 seconds</a></sub>
+  <a href="https://akf.dev/#intro"><img src="docs/images/intro.jpg" alt="Watch the film: Introducing AKF, the AI native file format" width="760" /></a>
+  <br/><sub><a href="https://akf.dev/#intro">▶ Watch the film: Introducing AKF (31 seconds)</a></sub>
 </p>
 
 <p align="center">
@@ -51,6 +51,11 @@
 ---
 
 ## Receipts
+
+<p align="center">
+  <a href="https://akf.dev/#film"><img src="docs/images/film.jpg" alt="Receipts deep dive in 32 seconds: from one hidden test failure to the AI native file format" width="700" /></a>
+  <br/><sub><a href="https://akf.dev/#film">▶ Deep dive: receipts in one zoom out (32 seconds)</a></sub>
+</p>
 
 <p align="center">
   <img src="docs/images/receipts-card.png" alt="My AI coding agents, audited: 1,454 test and build runs, 91% hid their own exit code, 233 printed failures but exited 0" width="700" />

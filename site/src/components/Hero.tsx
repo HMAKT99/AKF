@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import GitHubStats from './GitHubStats';
 import MoltbookStats from './MoltbookStats';
+import IntroFilm from './IntroFilm';
 
 function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
@@ -111,27 +112,34 @@ const steps = [
 
 export default function Hero() {
   return (
-    <section id="workflow" className="pt-32 pb-20 px-6">
+    <section id="workflow" className="pt-28 pb-20 px-6">
       <div className="max-w-4xl mx-auto text-center">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent text-sm font-medium mb-8">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent text-sm font-medium mb-6">
           <span className="w-1.5 h-1.5 rounded-full bg-accent" />
           Open format &middot; MIT Licensed
         </div>
 
         <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1]">
-          The AI native
-          <br />
+          The AI native{' '}
+          <br className="lg:hidden" />
           <span className="text-accent">file format.</span>
         </h1>
 
-        <p className="mt-6 text-lg sm:text-xl text-text-secondary max-w-2xl mx-auto">
+        <p className="mt-5 text-lg sm:text-xl text-text-secondary max-w-2xl mx-auto">
+          <span className="text-text-primary font-semibold">EXIF for AI.</span> A file can say who made it, what it used
+          and what was checked.
+        </p>
+
+        <IntroFilm />
+
+        <p className="mt-14 text-lg sm:text-xl text-text-secondary max-w-2xl mx-auto">
           <span className="text-text-primary font-semibold">What did your coding agent claim, and what did it actually run?</span>
           <br />
           <code className="text-accent">akf receipts</code> shows hidden exit codes and failures reported as passes, then keeps hook-written receipts in an open format any tool can read.
         </p>
 
         {/* 3-step workflow */}
-        <div className="mt-14 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-0 items-stretch">
+        <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-0 items-stretch">
           {steps.map((step, i) => (
             <div key={step.title} className="relative flex flex-col items-center">
               <div className="w-full rounded-xl border border-border-subtle bg-surface-raised p-6 flex flex-col items-center gap-3 h-full">

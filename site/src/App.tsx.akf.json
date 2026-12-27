@@ -3,13 +3,13 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "App.tsx",
-  "generated_at": "2026-12-23T13:05:13.150404+00:00",
+  "generated_at": "2026-12-27T10:22:58.400410+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for site/src/App.tsx",
       "t": 0.7,
-      "id": "1629aafb",
+      "id": "2f5e75a5",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
@@ -17,22 +17,26 @@
       "evidence": [
         {
           "type": "test_pass",
-          "detail": "site build OK; film section plays in Chromium at 1280px and 390px; 2278 Python tests passed",
-          "at": "2026-12-23T13:05:13.149951+00:00"
+          "detail": "site build OK; 21/21 tests passed for both films and the page layout at 1280, 768 and 390px",
+          "at": "2026-12-27T10:22:58.399800+00:00",
+          "metrics": {
+            "tests_passed": 21.0,
+            "tests_total": 21.0
+          }
         }
       ]
     }
   ],
-  "id": "akf-fb80cd62f059",
+  "id": "akf-3d9dbed7b7de",
   "agent": "claude-code",
-  "at": "2026-12-23T13:05:13.150258+00:00",
+  "at": "2026-12-27T10:22:58.400215+00:00",
   "label": "public",
   "inherit": true,
   "ext": false,
-  "hash": "sha256:088c88adf65e9c47",
+  "hash": "sha256:6c29688740a0eebb",
   "meta": {
-    "content_hash": "sha256:088c88adf65e9c47"
+    "content_hash": "sha256:6c29688740a0eebb"
   },
   "sv": "1.1",
-  "integrity_hash": "sha256:088c88adf65e9c47e794223a89095b12d21312a32d3f5b4535c2e7e25e4c7d78"
+  "integrity_hash": "sha256:6c29688740a0eebbad1fb718037085328f4ecae170b150c2088fa55635bc3ab1"
 }

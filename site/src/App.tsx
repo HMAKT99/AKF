@@ -37,8 +37,14 @@ function HomePage() {
     <>
       {/* ── INTRO ── */}
       <Hero />
-      <Film />
-      <Receipts />
+
+      {/* ── RECEIPTS ── */}
+      <div className="bg-surface-raised/50">
+        <SectionDivider label="Deep dive: receipts" id="receipts-deep-dive" />
+        <Film />
+        <Receipts />
+      </div>
+
       <InteractiveDemo />
       <ValueProps />
       <AutoStamping />

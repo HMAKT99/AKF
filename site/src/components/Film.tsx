@@ -15,8 +15,8 @@ export default function Film() {
     <section id="film" ref={section} className="py-20 px-6">
       <div className="max-w-4xl mx-auto">
         <SectionHeading
-          title="AKF in 32 seconds"
-          subtitle="From one “exit 0” to every file AI writes, in a single zoom out."
+          title="Receipts, in one zoom out"
+          subtitle="“Tests pass” can hide a failure. Start at one “exit 0” and watch what receipts reveal."
         />
         <video
           className="mx-auto w-full max-w-[340px] aspect-[9/16] rounded-2xl border border-border-subtle bg-black"
@@ -24,7 +24,7 @@ export default function Film() {
           controls
           playsInline
           preload="none"
-          aria-label="AKF in 32 seconds: a zoom out from a hidden test failure to the AI native file format"
+          aria-label="Receipts deep dive, 32 seconds: a zoom out from a hidden test failure to the AI native file format"
         >
           <source src="/film.mp4" type="video/mp4" />
           <track kind="captions" src="/film.vtt" srcLang="en" label="English" />
