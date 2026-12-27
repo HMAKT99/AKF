@@ -1,3 +1,29 @@
+---
+akf:
+  v: "1.0"
+  claims:
+    - c: Trust metadata for README.md
+      t: 0.7
+      id: 5ff726f8
+      src: unspecified
+      tier: 5
+      ver: false
+      ai: true
+      evidence:
+        - type: other
+          detail: "site build OK; both films play in Chrome at 1280, 768 and 390px; #film link works; no sideways scroll"
+          at: "2026-12-27T10:22:14.177297+00:00"
+  id: "akf-0802e7e2f877"
+  agent: "claude-code"
+  at: "2026-12-27T10:22:14.177689+00:00"
+  label: public
+  inherit: true
+  ext: false
+  hash: "sha256:a96b2ffd9e2d81fc"
+  meta:
+    content_hash: "sha256:291c49d0931589b5"
+  sv: "1.1"
+---
 <p align="center">
   <img src="https://img.shields.io/badge/format-.akf-blue?style=for-the-badge" alt="AKF Format" />
 </p>
@@ -22,8 +48,8 @@
 </p>
 
 <p align="center">
-  <a href="https://akf.dev/#film"><img src="docs/images/film.jpg" alt="Watch AKF in 32 seconds: from one hidden test failure to the AI native file format" width="760" /></a>
-  <br/><sub><a href="https://akf.dev/#film">▶ Watch AKF in 32 seconds</a></sub>
+  <a href="https://akf.dev/#intro"><img src="docs/images/intro.jpg" alt="Watch the film: Introducing AKF, the AI native file format" width="760" /></a>
+  <br/><sub><a href="https://akf.dev/#intro">▶ Watch the film: Introducing AKF (31 seconds)</a></sub>
 </p>
 
 <p align="center">
@@ -51,6 +77,11 @@
 ---
 
 ## Receipts
+
+<p align="center">
+  <a href="https://akf.dev/#film"><img src="docs/images/film.jpg" alt="Receipts deep dive in 32 seconds: from one hidden test failure to the AI native file format" width="700" /></a>
+  <br/><sub><a href="https://akf.dev/#film">▶ Deep dive: receipts in one zoom out (32 seconds)</a></sub>
+</p>
 
 <p align="center">
   <img src="docs/images/receipts-card.png" alt="My AI coding agents, audited: 1,454 test and build runs, 91% hid their own exit code, 233 printed failures but exited 0" width="700" />
