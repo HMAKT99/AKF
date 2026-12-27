@@ -3,29 +3,33 @@
   "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "App.tsx",
-  "generated_at": "2026-12-27T10:22:14.039946+00:00",
+  "generated_at": "2026-12-27T10:22:58.400410+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for site/src/App.tsx",
       "t": 0.7,
-      "id": "11486db2",
+      "id": "2f5e75a5",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
       "ai": true,
       "evidence": [
         {
-          "type": "other",
-          "detail": "site build OK; both films play in Chrome at 1280, 768 and 390px; #film link works; no sideways scroll",
-          "at": "2026-12-27T10:22:14.038641+00:00"
+          "type": "test_pass",
+          "detail": "site build OK; 21/21 tests passed for both films and the page layout at 1280, 768 and 390px",
+          "at": "2026-12-27T10:22:58.399800+00:00",
+          "metrics": {
+            "tests_passed": 21.0,
+            "tests_total": 21.0
+          }
         }
       ]
     }
   ],
-  "id": "akf-d5e7f5408721",
+  "id": "akf-3d9dbed7b7de",
   "agent": "claude-code",
-  "at": "2026-12-27T10:22:14.039491+00:00",
+  "at": "2026-12-27T10:22:58.400215+00:00",
   "label": "public",
   "inherit": true,
   "ext": false,

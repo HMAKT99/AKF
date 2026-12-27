@@ -4,22 +4,25 @@ akf:
   claims:
     - c: Trust metadata for README.md
       t: 0.7
-      id: 5ff726f8
+      id: 14462d4e
       src: unspecified
       tier: 5
       ver: false
       ai: true
       evidence:
-        - type: other
-          detail: "site build OK; both films play in Chrome at 1280, 768 and 390px; #film link works; no sideways scroll"
-          at: "2026-12-27T10:22:14.177297+00:00"
-  id: "akf-0802e7e2f877"
+        - type: test_pass
+          detail: "site build OK; 21/21 tests passed for both films and the page layout at 1280, 768 and 390px"
+          at: "2026-12-27T10:22:58.669570+00:00"
+          metrics:
+            tests_passed: 21.0
+            tests_total: 21.0
+  id: "akf-ad9bd8df4aa4"
   agent: "claude-code"
-  at: "2026-12-27T10:22:14.177689+00:00"
+  at: "2026-12-27T10:22:58.669981+00:00"
   label: public
   inherit: true
   ext: false
-  hash: "sha256:a96b2ffd9e2d81fc"
+  hash: "sha256:10a380b07b67d658"
   meta:
     content_hash: "sha256:291c49d0931589b5"
   sv: "1.1"
