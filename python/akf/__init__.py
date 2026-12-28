@@ -280,7 +280,7 @@ def read(filepath):
         return meta
 
 
-__version__ = "1.7.11"
+__version__ = "1.7.12"
 __all__ = [
     # Models
     "AKF",

@@ -245,6 +245,16 @@ def repo_level(r: Runner) -> None:
     status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout
     if ".akf" in status:
         r.fail("receipts ledger stays out of git status", ".akf/ shows in git status", status.strip())
+    settings = repo / ".claude" / "settings.json"
+    installed = settings.read_text()
+    settings.write_text("{}\n")
+    change = {"hook_event_name": "ConfigChange", "source": "project_settings", "session_id": "s",
+              "file_path": str(settings), "cwd": str(repo)}
+    r.run("hook receipt on a settings change", ["hook", "receipt"], cwd=repo, stdin=json.dumps(change))
+    r.run("receipts --history says receipts are off", ["receipts", "--history"], cwd=repo, contains="Receipts are off")
+    settings.write_text(installed)
+    r.run("receipts --history shows the settings change", ["receipts", "--history"], cwd=repo,
+          contains="settings changed")
     r.run("hook receipt garbage input", ["hook", "receipt"], cwd=repo, stdin="not json")
 
 

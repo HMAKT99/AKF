@@ -107,6 +107,14 @@ akf receipts --last --match test:staging   # OK (exit 0) only if that command pa
 akf receipts --record ./smoke.sh           # AKF doesn't know your script? Record it from now on
 ```
 
+If Claude Code's project settings are edited during a session, AKF notes when, and whether receipts are still on. So if the hook gets removed, you find out:
+
+```
+Receipts are off: .claude/settings.json was changed during a session 5m ago. Later Claude Code runs are missing here.
+```
+
+This is a note, not a block, and it does not say who made the edit. It covers Claude Code only. Installed the hook before 1.7.12? Run `akf receipts --install` again to add it.
+
 Do you click through the real flow by hand? Save that in one line, and see later what changed since:
 
 ```bash

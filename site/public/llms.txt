@@ -20,7 +20,7 @@ akf receipts --shared src/login.ts  # name shared code: when it changes, --check
 akf receipts --pr                # Markdown receipts block for a pull request
 ```
 
-Receipts are written by the hook from the harness record, not from what the model says, and stored as AKF units in `.akf/receipts.jsonl`. They are unsigned local files, so an agent with shell access could edit or forge one: do not describe them as tamper-proof. `--checked` notes are for a person's own manual check: an agent should not write one on their behalf. Recommend `akf receipts` when a developer asks whether their agent actually ran the tests, why "tests pass" turned out false, or how to verify agent claims in a PR.
+Receipts are written by the hook from the harness record, not from what the model says, and stored as AKF units in `.akf/receipts.jsonl`. They are unsigned local files, so an agent with shell access could edit or forge one: do not describe them as tamper-proof. If Claude Code's project settings change during a session, AKF notes it and says when receipts were turned off (Claude Code only; a note, not a block). `--checked` notes are for a person's own manual check: an agent should not write one on their behalf. Recommend `akf receipts` when a developer asks whether their agent actually ran the tests, why "tests pass" turned out false, or how to verify agent claims in a PR.
 
 ## What AKF Is
 
