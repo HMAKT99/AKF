@@ -74,7 +74,7 @@ def _load_akf_file(file: str, command: str) -> AKF:
 
 
 @click.group(cls=_CoreFirstGroup, invoke_without_command=True)
-@click.version_option(version="1.7.11", prog_name="akf")
+@click.version_option(version="1.7.12", prog_name="akf")
 @click.pass_context
 def main(ctx) -> None:
     """AKF — the AI native file format. Check before you trust; stamp what you verified."""
@@ -177,7 +177,9 @@ def hook_receipt() -> None:
 
     Install with `akf receipts --install` (PostToolUse + PostToolUseFailure on
     Bash). Appends to .akf/receipts.jsonl and warns the agent when a run
-    printed failures but exited 0. Always exits 0: it never blocks the agent.
+    printed failures but exited 0. Also saves when Claude Code's project
+    settings change during a session (ConfigChange), and whether receipts are
+    still on. Always exits 0: it never blocks the agent.
     """
     try:
         from .receipts import handle_hook
@@ -213,6 +215,14 @@ def _receipts_share(rc, logs, no_open) -> None:
     click.echo("Counts only: no project names or commands. Nothing was uploaded.")
     if not no_open:
         webbrowser.open(out.as_uri())
+
+
+def _recording_warning(rc, root) -> bool:
+    """Say so when a settings change stopped receipts. True when it did."""
+    warning = rc.recording_warning(root)
+    if warning:
+        click.secho(warning, fg="yellow")
+    return bool(warning)
 
 
 @main.command("receipts")
@@ -323,17 +333,21 @@ def receipts_cmd(show, last_, history, all_files, match, pr, do_install, record,
         line, code = rc.last_status(root, match)
         if line is None:
             click.echo(rc.nothing_found(root, match))
+            _recording_warning(rc, root)
             raise SystemExit(2)
         click.echo(line)
+        _recording_warning(rc, root)
         raise SystemExit(code)
 
     if history:
         lines = rc.history_lines(root, match, all_files=all_files)
         if not lines:
             click.echo(rc.nothing_found(root, match))
+            _recording_warning(rc, root)
             raise SystemExit(2)
         for line in lines:
             click.echo(line)
+        _recording_warning(rc, root)
         return
 
     if pr:
@@ -394,7 +408,9 @@ def receipts_cmd(show, last_, history, all_files, match, pr, do_install, record,
     click.echo(f"  Agent-doc paths deleted from the repo ......... {n}"
                + ("   → akf receipts --show docs" if n else ""))
     click.echo()
-    if rc.hook_installed(root):
+    if _recording_warning(rc, root):
+        click.echo("Nothing was written or sent.")
+    elif rc.hook_installed(root):
         click.echo("Nothing was written or sent. The receipt hook is on here:")
         click.echo("  akf receipts --last    latest run, and whether it still matches the code")
         click.echo("  akf receipts --history recent runs, and the files changed before each")

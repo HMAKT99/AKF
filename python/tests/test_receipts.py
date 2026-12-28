@@ -1011,3 +1011,188 @@ class TestCheckedByHand:
         monkeypatch.chdir(tmp_path)
         assert self._cli("--checked", "x").exit_code == 1
         assert self._cli("--checked").exit_code == 1
+
+
+class TestSettingsChanges:
+    """1.7.12: Claude Code's settings changed during a session."""
+
+    @pytest.fixture(autouse=True)
+    def _own_home(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "home-claude"))
+        monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+
+    def _repo(self, tmp_path):
+        repo = _git_repo(tmp_path / "r")
+        rc.install(str(repo))
+        return repo, repo / ".claude" / "settings.json"
+
+    def _change(self, repo, path, session="A", source="project_settings"):
+        return rc.handle_hook({"hook_event_name": "ConfigChange", "source": source, "session_id": session,
+                               "file_path": str(path), "cwd": str(repo)})
+
+    def _drop(self, path, *events):
+        data = json.loads(path.read_text())
+        for event in events:
+            del data["hooks"][event]
+        path.write_text(json.dumps(data))
+
+    def test_install_adds_the_hook_and_upgrades_an_older_install(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        full = path.read_text()
+        assert json.loads(full)["hooks"]["ConfigChange"][0]["matcher"] == "project_settings|local_settings"
+        self._drop(path, "ConfigChange")
+        rc.install(str(repo))
+        assert path.read_text() == full
+
+    def test_reinstall_does_not_rewrite_the_file(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        path.write_text(json.dumps(json.loads(path.read_text())))  # same content, other layout
+        before = path.read_text()
+        rc.install(str(repo))
+        assert path.read_text() == before
+
+    def test_removed_hook_warns_everywhere_until_it_is_back(self, tmp_path, monkeypatch):
+        repo, path = self._repo(tmp_path)
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        full = path.read_text()
+        path.write_text("{}")
+        assert self._change(repo, path) is None  # says nothing to the agent
+        monkeypatch.chdir(repo)
+        runner = CliRunner()
+        for args in (["--last"], ["--history"], ["--pr"], ["--logs", str(tmp_path / "none")]):
+            out = runner.invoke(main, ["receipts", *args]).output
+            assert "Receipts are off: .claude/settings.json was changed during a session" in out, args
+        assert "The receipt hook is on here" not in out
+        assert "receipts OFF" in "\n".join(rc.history_lines(str(repo)))
+        path.write_text(full)
+        assert rc.recording_warning(str(repo)) is None
+        assert "receipts OFF" in "\n".join(rc.history_lines(str(repo)))  # still in the history
+
+    def test_warning_without_any_receipt(self, tmp_path, monkeypatch):
+        repo, path = self._repo(tmp_path)
+        path.write_text("{}")
+        self._change(repo, path)
+        monkeypatch.chdir(repo)
+        result = CliRunner().invoke(main, ["receipts", "--last"])
+        assert result.exit_code == 2 and "Receipts are off" in result.output
+
+    def test_unrelated_edit_is_in_the_history_without_a_warning(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        path.write_text(json.dumps({**json.loads(path.read_text()), "env": {"TOKEN": "s3cret"}}))
+        self._change(repo, path)
+        assert rc.recording_warning(str(repo)) is None
+        assert "receipts still on" in "\n".join(rc.history_lines(str(repo)))
+        assert "settings changed" not in "\n".join(rc.history_lines(str(repo), match="pytest"))
+        assert "s3cret" not in (repo / rc.SETTINGS_CHANGES).read_text()
+
+    def test_partly_off(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        self._drop(path, "PostToolUseFailure")
+        self._change(repo, path)
+        assert "partly off" in rc.recording_warning(str(repo))
+
+    def test_disable_all_hooks_and_precedence(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        assert rc.recording_state(str(repo)) == "on"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "disableAllHooks": True}))
+        assert rc.recording_state(str(repo)) == rc.recording_state(str(repo), plugin=True) == "off"
+        (repo / ".claude" / "settings.local.json").write_text('{"disableAllHooks": false}')
+        assert rc.recording_state(str(repo)) == "on"
+
+    def test_hook_in_user_settings_counts(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        (tmp_path / "home-claude").mkdir()
+        (tmp_path / "home-claude" / "settings.json").write_text(path.read_text())
+        path.write_text("{}")
+        assert rc.recording_state(str(repo)) == "on"
+
+    @pytest.mark.parametrize("matcher,state", [("Bash", "on"), ("Edit|Bash", "on"), ("*", "on"), ("", "on"),
+                                               ("Ba.*", "on"), ("Edit", "off"), ("(", "off")])
+    def test_matcher(self, tmp_path, matcher, state):
+        repo, path = self._repo(tmp_path)
+        data = json.loads(path.read_text())
+        for event in ("PostToolUse", "PostToolUseFailure"):
+            data["hooks"][event][0]["matcher"] = matcher
+        path.write_text(json.dumps(data))
+        assert rc.recording_state(str(repo)) == state
+
+    @pytest.mark.parametrize("text", ["{broken", "[]", '{"hooks": []}', '{"hooks": {"PostToolUse": {}}}',
+                                      '{"hooks": {"PostToolUse": [1, {"hooks": [2]}]}}'])
+    def test_damaged_settings_never_crash(self, tmp_path, text):
+        repo, path = self._repo(tmp_path)
+        rc.handle_hook(_payload("pytest -q", repo, stdout="2 passed"))
+        path.write_text(text)
+        self._change(repo, path)
+        assert len(rc.settings_changes(str(repo))) == 1
+        rc.recording_warning(str(repo)), rc.history_lines(str(repo))
+        if text == "{broken":
+            assert rc.recording_warning(str(repo)) is None
+            assert "cannot tell" in "\n".join(rc.history_lines(str(repo)))
+
+    def test_deleted_settings_file(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        path.unlink()
+        self._change(repo, path)
+        assert "Receipts are off" in rc.recording_warning(str(repo))
+
+    def test_the_same_edit_from_several_sessions_is_saved_once(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        path.write_text("{}")
+        self._change(repo, path, "A")
+        self._change(repo, path, "B")
+        assert len(rc.read_ledger(str(repo), rc.SETTINGS_CHANGES)) == 1
+
+    @pytest.mark.parametrize("plugin_first", [True, False])
+    def test_plugin_still_records_when_the_settings_hook_goes(self, tmp_path, monkeypatch, plugin_first):
+        repo, path = self._repo(tmp_path)
+        path.write_text("{}")
+        for plugin in (plugin_first, not plugin_first):
+            if plugin:
+                monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", "/p")
+            else:
+                monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+            self._change(repo, path)
+        assert [c["receipts"] for c in rc.settings_changes(str(repo))] == ["on"]
+        assert rc.recording_warning(str(repo)) is None
+
+    def test_plugin_turned_off_for_the_project(self, tmp_path, monkeypatch):
+        repo, path = self._repo(tmp_path)
+        monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", "/p")
+        path.write_text('{"enabledPlugins": {"akf@some-market": false}}')
+        self._change(repo, path)
+        assert "Receipts are off" in rc.recording_warning(str(repo))
+
+    def test_session_started_in_a_subfolder(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        sub = repo / "web" / ".claude" / "settings.json"
+        sub.parent.mkdir(parents=True)
+        sub.write_text(path.read_text())
+        self._change(repo / "web", sub)
+        assert rc.settings_changes(str(repo))[0]["file"] == "web/.claude/settings.json"
+        assert rc.recording_warning(str(repo)) is None
+        path.write_text("{}")  # the root's settings do not matter to that session
+        assert rc.recording_warning(str(repo)) is None
+        sub.write_text("{}")
+        self._change(repo / "web", sub)
+        assert "web/.claude/settings.json" in rc.recording_warning(str(repo))
+
+    def test_other_sources_and_places_are_ignored(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        for source in ("user_settings", "policy_settings", "skills", "", None):
+            self._change(repo, path, source=source)
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        self._change(plain, plain / ".claude" / "settings.json")
+        assert not (repo / ".akf").exists() and not (plain / ".akf").exists()
+
+    def test_changes_are_placed_by_time(self, tmp_path):
+        repo, path = self._repo(tmp_path)
+        run = rc.make_receipt("pytest -q", 0, rc.detect_run("pytest -q"), "pass", "t", "A")
+        for at in ("2026-12-01T10:00:00+00:00", "2026-12-01T12:00:00+00:00"):
+            rc.append_receipt(str(repo), {**run, "at": at})
+        unit = {"at": "2026-12-01T11:00:00+00:00", "meta": {"file": ".claude/settings.json", "receipts": "on",
+                                                             "content": "x", "session": "A"}}
+        rc.append_receipt(str(repo), unit, rc.SETTINGS_CHANGES)
+        kinds = [x.split(" ")[0] for x in rc.history_lines(str(repo)) if x.startswith(("pass", "settings"))]
+        assert kinds == ["pass", "settings", "pass"]

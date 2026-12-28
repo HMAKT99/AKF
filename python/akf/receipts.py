@@ -31,11 +31,16 @@ Four jobs, all local and read-only unless told otherwise:
    person's word, not a recorded run, so it has its own file
    (``.akf/checked.jsonl``) and never counts as a receipt.
 
+5. Settings changes. When Claude Code's project settings are edited during a
+   session, its ConfigChange hook saves which file, when, and whether receipts
+   are still on (``.akf/settings-changes.jsonl``). It does not say who edited it.
+
 Standard library only.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -893,6 +898,9 @@ def handle_hook(payload: dict) -> Optional[dict]:
     """
     from .agent_logs import normalize_hook
 
+    if payload.get("hook_event_name") == "ConfigChange":
+        save_settings_change(payload)
+        return None
     run = normalize_hook(payload)
     if run is None:
         return None
@@ -930,6 +938,149 @@ def handle_hook(payload: dict) -> Optional[dict]:
                 f"as passing; {fix}."),
         }}
     return None
+
+
+# ---------------------------------------------------------------------------
+# Changes to Claude Code's settings during a session
+# ---------------------------------------------------------------------------
+
+SETTINGS_CHANGES = Path(".akf") / "settings-changes.jsonl"
+_RECEIPT_EVENTS = ("PostToolUse", "PostToolUseFailure")
+_SETTINGS_SOURCES = {"project_settings": "settings.json", "local_settings": "settings.local.json"}
+
+
+def _covers_bash(matcher) -> bool:
+    if not matcher or matcher == "*":
+        return True
+    try:
+        return bool(re.fullmatch(str(matcher), "Bash")) or "Bash" in re.split(r"[|,\s]+", str(matcher))
+    except re.error:
+        return False
+
+
+def _has_receipt_hook(settings: dict, event: str) -> bool:
+    hooks = settings.get("hooks")
+    entries = hooks.get(event) if isinstance(hooks, dict) else None
+    return any(HOOK_COMMAND in str(h.get("command") or "")
+               for e in (entries if isinstance(entries, list) else [])
+               if isinstance(e, dict) and _covers_bash(e.get("matcher"))
+               for h in (e.get("hooks") or []) if isinstance(h, dict))
+
+
+def recording_state(folder: str, plugin: bool = False) -> str:
+    """Do Claude Code's settings record receipts for sessions started in ``folder``:
+    on, partly, off or unknown?
+
+    Reads the local, project and user settings (strongest first). ``plugin``: the
+    AKF plugin brings the hook, so it need not be named in them. ``unknown`` when
+    one of them is not valid JSON. Managed settings are not read.
+    """
+    found = []
+    for path in (Path(folder) / ".claude" / "settings.local.json", Path(folder) / ".claude" / "settings.json",
+                 Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        except ValueError:
+            return "unknown"
+        if not isinstance(data, dict):
+            return "unknown"
+        found.append(data)
+    if next((d["disableAllHooks"] for d in found if "disableAllHooks" in d), False):
+        return "off"
+    if plugin:
+        enabled: dict = {}
+        for data in reversed(found):
+            if isinstance(data.get("enabledPlugins"), dict):
+                enabled.update(data["enabledPlugins"])
+        if not any(name.split("@")[0] == "akf" and on is False for name, on in enabled.items()):
+            return "on"
+    n = sum(any(_has_receipt_hook(d, event) for d in found) for event in _RECEIPT_EVENTS)
+    return ("off", "partly", "on")[n]
+
+
+def save_settings_change(payload: dict) -> Optional[dict]:
+    """Save that Claude Code's project settings changed, and if receipts are still on.
+
+    Several open sessions, or the plugin next to an installed hook, report the same
+    edit; it is saved once.
+    """
+    name = _SETTINGS_SOURCES.get(str(payload.get("source") or ""))
+    root = repo_root_of(payload.get("cwd") or os.getcwd()) if name else None
+    if not name or not root:
+        return None
+    path = Path(payload.get("file_path") or Path(root) / ".claude" / name)
+    try:
+        shown = Path(os.path.realpath(path)).relative_to(os.path.realpath(root)).as_posix()
+    except ValueError:
+        shown = f".claude/{name}"
+    try:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    except OSError:
+        digest = "missing"
+    plugin = bool(os.environ.get("CLAUDE_PLUGIN_ROOT"))
+    state = recording_state(str(path.parent.parent), plugin)
+    last = next((c for c in reversed(settings_changes(root)) if c["file"] == shown), None)
+    # The plugin may still record what the settings file no longer does.
+    if last and last["content"] == digest and not (state == "on" and last["receipts"] != "on"):
+        return None
+    meta = {"writer": "akf-hook", "file": shown, "content": digest, "receipts": state, "plugin": plugin}
+    if payload.get("session_id"):
+        meta["session"] = payload["session_id"]
+    unit = {
+        "v": "1.0", "agent": "claude-code",
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "claims": [{"c": f"{shown} changed during a session", "t": 1.0, "evidence": [{
+            "type": "other", "detail": f"reported by Claude Code (ConfigChange); receipts={state}"}]}],
+        "meta": meta,
+    }
+    append_receipt(root, unit, SETTINGS_CHANGES)
+    return unit
+
+
+def settings_changes(root: str) -> List[dict]:
+    """Saved settings changes, oldest first: file, content, receipts, plugin, session, at."""
+    out: List[dict] = []
+    for r in read_ledger(root, SETTINGS_CHANGES):
+        meta = r.get("meta") if isinstance(r, dict) else None
+        if not isinstance(meta, dict) or not isinstance(meta.get("file"), str):
+            continue
+        change = {"file": meta["file"], "content": meta.get("content"), "receipts": meta.get("receipts"),
+                  "plugin": bool(meta.get("plugin")), "session": meta.get("session"), "at": str(r.get("at", ""))}
+        if out and (out[-1]["file"], out[-1]["content"]) == (change["file"], change["content"]):
+            out.pop()  # the same edit, reported again with a better answer
+        out.append(change)
+    return out
+
+
+def recording_warning(root: str) -> Optional[str]:
+    """One line when a settings change during a session stopped receipts, and they are still off."""
+    changes = settings_changes(root)
+    if not changes or changes[-1]["receipts"] not in ("off", "partly"):
+        return None
+    now = recording_state(str((Path(root) / changes[-1]["file"]).parent.parent), changes[-1]["plugin"])
+    if now not in ("off", "partly"):
+        return None
+    # The edit that turned them off, not a later one that left them off.
+    first = changes[-1]
+    for c in reversed(changes):
+        if c["receipts"] not in ("off", "partly"):
+            break
+        first = c
+    what = "Receipts are off" if now == "off" else "Receipts are partly off"
+    return (f"{what}: {_printable(first['file'])} was changed during a session {_ago(first['at'])}. "
+            f"Later Claude Code runs {'are' if now == 'off' else 'may be'} missing here. "
+            "Check that file, or turn them on: akf receipts --install")
+
+
+_STATE_TEXT = {"on": "receipts still on", "partly": "receipts PARTLY OFF", "off": "receipts OFF"}
+
+
+def _change_line(change: dict, latest_session: Optional[str]) -> str:
+    state = _STATE_TEXT.get(change["receipts"], "cannot tell if receipts are on")
+    other = "" if change["session"] == latest_session else " · other session"
+    return f"settings changed · {_printable(change['file'])} · {state} · {_ago(change['at'])}{other}"
 
 
 def _ago(iso: str) -> str:
@@ -1136,8 +1287,14 @@ def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
     if any(mixed and (r.get("meta") or {}).get("session") == latest
            and (r.get("meta") or {}).get("files") is not None for r, mixed in pairs):
         lines.insert(-1, "  Other sessions ran in this folder too, so these files may include their changes")
-    for r, mixed in pairs[-limit:]:
+    shown_pairs = pairs[-limit:]
+    # Settings changes belong to no command, so --match leaves them out.
+    oldest = "" if len(pairs) <= limit else _receipt_fields(shown_pairs[0][0])[4]
+    changes = [] if match else [c for c in settings_changes(root) if c["at"] >= oldest]
+    for r, mixed in shown_pairs:
         cmd, exit_code, result, _, at = _receipt_fields(r)
+        while changes and changes[0]["at"] < at:
+            lines.append(_change_line(changes.pop(0), latest))
         meta = r.get("meta") or {}
         shown = " ".join(cmd.split())
         shown = shown if len(shown) <= 100 else shown[:97] + "..."
@@ -1156,6 +1313,7 @@ def history_lines(root: str, match: Optional[str] = None, limit: int = 20,
         lines.append(f"    {_plural(total, 'file')} changed since the {since}{note}:")
         lines += _file_lines(files, total, max_files, all_files)
         grouped = grouped or (total > max_files and not all_files)
+    lines += [_change_line(c, latest) for c in changes]
     if grouped:
         lines += ["", "Long lists are grouped by folder. Every file: akf receipts --history --files"]
     return lines
@@ -1298,10 +1456,12 @@ def pr_block(root: str, limit: int = 8) -> Optional[str]:
         where = "current tree" if tree and tree == current else (f"`{tree[:7]}` (changed since)" if tree else "unknown")
         cell = cmd.replace("|", "\\|")
         rows.append(f"| `{cell}` | {exit_code} | {result} | {where} | {_ago(at)} |")
+    warning = recording_warning(root)
     return "\n".join([
         "### Verification receipts",
         "Recorded by a local hook from the harness, not from the agent's summary. Unsigned: re-run to confirm.",
         "",
+        *([f"**{warning}**", ""] if warning else []),
         "| command | exit | result | tree | when |",
         "|---|---|---|---|---|",
         *rows,
@@ -1341,19 +1501,22 @@ def install(root: str) -> List[str]:
             settings = json.loads(settings_path.read_text())
         except ValueError:
             return [f"skipped   {settings_path} is not valid JSON; left untouched"]
+    before = json.dumps(settings)
     hooks = settings.setdefault("hooks", {})
-    for event in ("PostToolUse", "PostToolUseFailure"):
+    for event, matcher, what in (("PostToolUse", "Bash", "receipt"), ("PostToolUseFailure", "Bash", "receipt"),
+                                 ("ConfigChange", "|".join(_SETTINGS_SOURCES), "settings-change")):
         entries = hooks.setdefault(event, [])
         present = any(HOOK_COMMAND in (h.get("command") or "")
                       for e in entries for h in (e.get("hooks") or []))
         if present:
-            messages.append(f"claude    {event} receipt hook already installed")
+            messages.append(f"claude    {event} {what} hook already installed")
             continue
-        entries.append({"matcher": "Bash",
+        entries.append({"matcher": matcher,
                         "hooks": [{"type": "command", "command": HOOK_COMMAND}]})
-        messages.append(f"claude    {event} receipt hook -> .claude/settings.json")
-    settings_path.parent.mkdir(parents=True, exist_ok=True)
-    settings_path.write_text(json.dumps(settings, indent=2) + "\n")
+        messages.append(f"claude    {event} {what} hook -> .claude/settings.json")
+    if json.dumps(settings) != before:  # a needless write would look like a change to open sessions
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+        settings_path.write_text(json.dumps(settings, indent=2) + "\n")
 
     messages += _install_other_agents(root)
 
@@ -1382,7 +1545,7 @@ __all__ = [
     "dead_doc_refs",
     "default_log_dir", "detect_run", "find_claims", "handle_hook", "history_lines", "install",
     "iter_findings", "judge_output", "last_line", "last_status", "make_receipt", "pr_block",
-    "hook_installed", "project_slug", "read_ledger", "redact", "repo_root_of", "tree_hash",
+    "hook_installed", "project_slug", "read_ledger", "recording_state", "recording_warning", "redact", "repo_root_of", "save_settings_change", "settings_changes", "tree_hash",
 ]
 
 
