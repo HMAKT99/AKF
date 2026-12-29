@@ -39,6 +39,10 @@
 </p>
 
 <p align="center">
+  <strong>Using AKF?</strong> <a href="https://github.com/HMAKT99/AKF/discussions/198">Tell us what for</a>. One line is enough.
+</p>
+
+<p align="center">
   <a href="#receipts">Receipts</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#for-ai-agents">AI Agents</a> ·
