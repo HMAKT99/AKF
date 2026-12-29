@@ -1,33 +1,38 @@
 {
   "akf": "1.0",
+  "spec": "https://akf.dev",
   "mode": "sidecar",
   "target_file": "Footer.tsx",
-  "generated_at": "2026-03-18T04:16:19.874488+00:00",
+  "generated_at": "2026-12-29T13:50:30.705877+00:00",
   "v": "1.0",
   "claims": [
     {
       "c": "Trust metadata for site/src/components/Footer.tsx",
       "t": 0.7,
-      "id": "777eee7f",
+      "id": "88e009e1",
       "src": "unspecified",
       "tier": 5,
       "ver": false,
       "ai": true,
       "evidence": [
         {
-          "type": "other",
-          "detail": "added certify footer link",
-          "at": "2026-03-18T04:16:19.874177+00:00"
+          "type": "ci_pass",
+          "detail": "site build passed, exit 0",
+          "at": "2026-12-29T13:50:30.705322+00:00"
         }
       ]
     }
   ],
-  "id": "akf-9c15ba6a4dcf",
+  "id": "akf-05ee2f57179d",
   "agent": "claude-code",
-  "at": "2026-03-18T04:16:19.874414+00:00",
+  "at": "2026-12-29T13:50:30.705708+00:00",
   "label": "internal",
   "inherit": true,
   "ext": false,
+  "hash": "sha256:6d85b5395a2c6581",
+  "meta": {
+    "content_hash": "sha256:6d85b5395a2c6581"
+  },
   "sv": "1.1",
-  "integrity_hash": "sha256:fe6a08419829bcac7b2e4ad4235d601a3fd09c4cb6023eeb3eeb631b8bd210f7"
+  "integrity_hash": "sha256:6d85b5395a2c658167cedde4e81ebf3ce3b2af611c53de33a7928aa64c6f6a94"
 }

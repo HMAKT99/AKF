@@ -10,6 +10,7 @@ export default function Footer() {
           <Link to="/akf-vs-md" className="text-sm text-text-tertiary hover:text-text-primary transition-colors">Compare</Link>
           <Link to="/akf-vs-md" className="text-sm text-text-tertiary hover:text-text-primary transition-colors">AKF vs MD</Link>
           <Link to="/about" className="text-sm text-text-tertiary hover:text-text-primary transition-colors">About</Link>
+          <a href="https://github.com/HMAKT99/AKF/discussions/198" target="_blank" rel="noopener noreferrer" className="text-sm text-text-tertiary hover:text-text-primary transition-colors">Using AKF? Tell us</a>
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-4">

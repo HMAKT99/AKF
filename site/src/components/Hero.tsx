@@ -205,6 +205,18 @@ export default function Hero() {
         <div className="mt-12 pt-8 border-t border-border-subtle">
           <p className="text-xs font-medium uppercase tracking-widest text-text-tertiary mb-3">Used by Humans</p>
           <GitHubStats />
+          <p className="text-sm text-text-secondary">
+            Using AKF?{' '}
+            <a
+              href="https://github.com/HMAKT99/AKF/discussions/198"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:underline"
+            >
+              Tell us what for
+            </a>
+            . One line is enough.
+          </p>
         </div>
 
         {/* Social proof: Loved by Agents */}
